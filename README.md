@@ -10,7 +10,8 @@ what we learned, in order, mistakes included.
 - **[guide.md](guide.md)**: the steps to follow. Each is marked as worked or only planned.
 - **[scripts/](scripts)**: backup and restore for the SM-T825. The backup has run on a real SM-T825; the restore has only run in tests.
 
-**The tablet:** SM-T825 (LTE), codename `gts3llte`, 4 GB RAM, 32 GB storage, with a keyboard cover.
+**The tablet:** SM-T825 (LTE), codename `gts3llte`, 4 GB RAM, 32 GB storage, with a plain magnetic cover
+(no keyboard).
 
 # Journal
 
@@ -49,7 +50,8 @@ Goal: wipe it, give it a new kernel, run Omarchy.
 
 **Decisions**
 - Install Nura first, test Hyprland on it, then replace it with Omarchy.
-- Keyboard cover first, touch second. The S Pen may be lost.
+- Keyboard cover first, touch second. The S Pen may be lost. _(Wrong: there is no keyboard cover. See
+  "A keyboard that wasn't there".)_
 - No disk encryption and no lock screen for now. A lock screen with its own on-screen keyboard
   is a later project.
 - Back up every partition except user storage, and prove the way back, before erasing anything.
@@ -134,3 +136,35 @@ over USB with the port's setup script. This erased the tablet.
 | ![LineageOS home screen](photos/01-before-lineageos-21.png) | ![Plasma desktop on the tablet](photos/02-after-nura-linux-7.3.1.png) |
 
 The login screen and desktop look right: the broken picture was only in the installer's recovery.
+
+## 2026-12-26: Preparing the Hyprland test
+
+**Did.** Built an Omarchy 4.6.3 system for ARM on the laptop ([build-rootfs.sh](scripts/build-rootfs.sh)) and
+copied it into a folder on the tablet. [gate.sh](scripts/gate.sh) will run it on the tablet's own screen, on top of
+Nura's kernel, and bring Plasma back afterwards. Nothing gets erased for this test.
+
+**Happened**
+- The partition with the IMEI is still identical to how it was before the install.
+- Touch, the on-screen keyboard and YouTube work in Plasma.
+- The build works without root on the laptop. An early version tried to change the ownership of
+  the laptop's own device files. It was refused, and the build now gets a private `/dev`.
+- Copying failed once: Nura's `tar` is the small BusyBox one and doesn't know `--xattrs`.
+- In a rehearsal without a desktop, the Omarchy system started in 3.6 seconds and shut down cleanly.
+- One Omarchy package reported an error in its install step, about passwordless `sudo`. Still to
+  be understood before the real install.
+
+**Not tested yet:** whether Hyprland draws properly on this graphics chip.
+
+## 2026-12-26: A keyboard that wasn't there
+
+**Happened.** We had planned around a keyboard cover, with touch as an extra. "The keyboard works" turned
+out to mean the one on the screen: the tablet's sensor saw no cover keyboard, and the owner confirmed
+that the cover is a plain magnetic one.
+
+**Changed**
+- Omarchy is built around keyboard shortcuts, so this is now a harder project. Everything needed
+  daily has to be reachable by touch.
+- The on-screen keyboard is now part of the Hyprland test. If it doesn't work, neither does the plan.
+- Closing the cover does nothing yet. The port lists that sensor as not supported.
+
+**Learned.** Look at the actual accessory before designing around it.

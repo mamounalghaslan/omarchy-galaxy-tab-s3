@@ -18,7 +18,8 @@ _Written at the end, with a table of what works and what doesn't._
 
 - The tablet, charged to at least 50%, and a USB cable that carries data
 - A Linux PC with `adb`, `fastboot` and `heimdall`
-- The keyboard cover, strongly recommended
+- No keyboard cover needed so far: ours has none. A USB or Bluetooth keyboard may still help if
+  something goes wrong
 
 ## Steps
 
@@ -41,7 +42,7 @@ _Written at the end, with a table of what works and what doesn't._
 3. **[planned] Prove you can get back** to your old system.
 4. **[planned] Install the lk2nd boot menu and Nura.** Erases the tablet.
 5. **[planned] Check the hardware,** the battery under load, and sleep.
-6. **[planned] Test Hyprland** on the tablet's screen.
+6. **[planned] Test Hyprland** and an on-screen keyboard on the tablet's screen.
 7. **[planned] Replace Nura with Omarchy.**
 8. **[planned] Make it a tablet:** on-screen keyboard, rotation, scaling.
 
