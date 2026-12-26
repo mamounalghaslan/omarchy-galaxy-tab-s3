@@ -13,7 +13,11 @@ if [ ! -d "$T" ]; then
 	printf '#!/bin/sh\necho "${FAKE_UID:-0}"\n' > "$T/id"
 	chmod +x "$T"/*
 fi
-run() { PATH=$T:$PATH bash -c "$1"; }
+run() {
+	# the tablet's shell (mksh) computes in 32 bits: 4 GB partitions overflow
+	[[ "$1" != *'$(('* ]] || { echo "fake-adb: arithmetic on the tablet overflows" >&2; return 98; }
+	PATH=$T:$PATH bash -c "$1"
+}
 mutate() {	# <command>: change a partition behind the reader's back
 	[ -n "${FAKE_MUTATE:-}" ] || return 0
 	local name=${FAKE_MUTATE%:*} max=${FAKE_MUTATE#*:} c=$FAKE_DEV/reads n

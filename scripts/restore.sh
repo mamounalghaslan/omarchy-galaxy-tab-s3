@@ -22,7 +22,7 @@ want=$(awk -v f="$NAME.img" '$2 == f { print $1 }' "$DIR/SHA256SUMS")
 read -r node bytes <<< "$(part_list | awk -v n="$NAME" '$1 == n { print $2, $3 }')"
 [ -n "${node:-}" ] || die "the tablet has no partition named $NAME"
 [ "$(stat -c %s "$IMG")" = "$bytes" ] || die "$NAME is $bytes bytes on the tablet, the image is not"
-! on_tablet "cat $TAB_MOUNTS" | grep -q "^$node " || die "$NAME is mounted on the tablet: do this from recovery"
+! on_tablet "cat $TAB_MOUNTS" | awk '{ print $1 }' | grep -qxE "$node|/dev/.*/by-name/$NAME" || die "$NAME is mounted on the tablet: do this from recovery"
 
 log "Writing $NAME ($((bytes / 1048576)) MiB)..."
 "$ADB" shell -T "dd of=$node bs=4194304 conv=fsync 2>/dev/null" < "$IMG" || log "the write reported an error; checking what arrived"

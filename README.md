@@ -4,11 +4,11 @@ An attempt to wipe a 2017 Android tablet, give it a current Linux kernel, and ru
 [Omarchy](https://omarchy.org) on it. This page is the journal: what was done, what happened and
 what we learned, in order, mistakes included.
 
-> **Status: in preparation.** Nothing has been installed on the tablet yet. Nobody should erase a
-> tablet based on this page.
+> **Status: Linux 7.3.1 runs on the tablet, Omarchy doesn't yet.** The old system is gone and Nura, a
+> ready-made Linux, is installed as a test bed. Don't erase a tablet based on this page yet.
 
 - **[guide.md](guide.md)**: the steps to follow. Each is marked as worked or only planned.
-- **[scripts/](scripts)**: backup and restore for the SM-T825. Tested on a simulated tablet only.
+- **[scripts/](scripts)**: backup and restore for the SM-T825. The backup has run on a real SM-T825; the restore has only run in tests.
 
 **The tablet:** SM-T825 (LTE), codename `gts3llte`, 4 GB RAM, 32 GB storage, with a keyboard cover.
 
@@ -87,3 +87,50 @@ port's USB setup script. We prepared the files for that route: Nura's big image 
 
 **Learned.** For a Nura-only install, the installer writes only the boot partition and the storage
 from `system` to the end. It leaves the IMEI partition alone. Not tried on the tablet yet.
+
+## 2026-12-26: Backing up the real tablet
+
+**Did.** Restarted into the recovery already on the tablet (TWRP 3.7.0, with root access) and copied
+36 of its 46 non-user partitions to the laptop: the IMEI, modem calibration, boot, recovery and
+firmware. Every copy was checked against the tablet. Then checked that `heimdall` can talk to the
+tablet in Samsung's Download mode. All of this only read from the tablet.
+
+**Happened**
+- The real tablet exposed two bugs that 20 passing tests had missed. Its shell calculates in 32
+  bits, so the 4 GB system partition came out with a negative size. And Android lists mounted
+  partitions by name, so the "is this partition in use?" check found nothing. Both are fixed and
+  tested.
+- We stopped before the largest partition. The owner didn't need a copy of the old system, only
+  the parts that can't be replaced.
+
+**Learned**
+- A simulated device only proves what you thought to simulate.
+- Decide what the backup is for. The IMEI and calibration partitions are unique to one tablet.
+  The old system can be downloaded again.
+- Save `bdwlan30.bin` from the old system first: Wi-Fi needs it, and the install erases it.
+
+## 2026-12-26: LineageOS out, Linux 7.3.1 in
+
+**Did.** Flashed the lk2nd boot menu with `heimdall`, then installed Nura (postmarketOS with Plasma)
+over USB with the port's setup script. This erased the tablet.
+
+**Happened**
+- Flashing failed at first. An earlier read-only check had left Samsung's Download mode in a state
+  where it no longer answered. Restarting the tablet into Download mode fixed it.
+- The picture was visibly broken in OrangeFox, the temporary recovery that does the install. The
+  install carried on regardless.
+- We changed Nura before its first start so that it can never write to the partition holding the
+  IMEI. The first version of that change would have broken the graphics: the option we added isn't
+  accepted by the FAT partitions that hold the graphics firmware. Testing it first caught this.
+- First start: Linux 7.3.1, no failed services. Wi-Fi connected by itself. Touch, pen digitizer,
+  sound, sensors, Bluetooth and battery were all detected. Whether they work well is the next test.
+
+**Learned**
+- After a `heimdall ... --no-reboot` check, restart into Download mode before flashing.
+- Answer **no** when the installer offers to restart, if you want to change anything first.
+
+| Before: LineageOS 21, kernel 3.18 | After: Nura (Plasma), kernel 7.3.1 |
+|---|---|
+| ![LineageOS home screen](photos/01-before-lineageos-21.png) | ![Plasma desktop on the tablet](photos/02-after-nura-linux-7.3.1.png) |
+
+The login screen and desktop look right: the broken picture was only in the installer's recovery.

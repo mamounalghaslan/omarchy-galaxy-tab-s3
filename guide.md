@@ -29,7 +29,15 @@ _Written at the end, with a table of what works and what doesn't._
        adb shell getprop ro.build.display.id
 
    Continue only with an SM-T820 or SM-T825, and use the files for that exact model.
-2. **[planned] Back up every partition except user storage.** Includes the IMEI. Never share these files.
+2. **[worked] Back up what can't be replaced.** You need a root shell. TWRP gives one:
+
+       adb reboot recovery
+       bash scripts/backup.sh private/backup
+
+   This copies everything except user storage, about 5 GB, and only reads from the tablet. We
+   stopped ours before `system`, the old OS. Make sure you have at least `efs`, `modemst1`,
+   `modemst2`, `fsg`, `persist`, `boot`, `recovery` and the Wi-Fi file `bdwlan30.bin`.
+   **Never share these files:** `efs` holds your IMEI.
 3. **[planned] Prove you can get back** to your old system.
 4. **[planned] Install the lk2nd boot menu and Nura.** Erases the tablet.
 5. **[planned] Check the hardware,** the battery under load, and sleep.

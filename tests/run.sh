@@ -143,6 +143,17 @@ t_restore_mounted() {
 	restore system --yes-write-system; [ $? = 1 ] || fail "exit code"
 	no_writes
 }
+t_restore_mounted_by_name() {	# how LineageOS lists its mounts
+	setup system; backup || fail backup
+	export TAB_MOUNTS=$D/mounts; echo "/dev/block/platform/soc/7464900.sdhci/by-name/system / ext4 ro 0 0" > "$TAB_MOUNTS"
+	restore system --yes-write-system; [ $? = 1 ] || fail "exit code"
+	no_writes
+}
+t_sizes_over_2_gib() {
+	setup system; echo 8192000 > "$TAB_SYS/mmcblk0p1/size"
+	got=$(. "$S/lib.sh"; part_list)
+	[ "$got" = "system $TAB_DEV/system 4194304000" ] || fail "got: $got"
+}
 t_restore_ok() {
 	setup boot efs; backup || fail backup
 	local efs; efs=$(hash_of "$TAB_DEV/efs")

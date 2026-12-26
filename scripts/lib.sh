@@ -22,7 +22,8 @@ require_tablet() {
 part_list() {
 	on_tablet "for d in $TAB_SYS/mmcblk0p*; do
 		n=\$(sed -n 's/^PARTNAME=//p' \$d/uevent); v=\$(sed -n 's/^DEVNAME=//p' \$d/uevent)
-		echo \"\$n $TAB_DEV/\$v \$((\$(cat \$d/size) * 512))\"; done" | tr -d '\r'
+		echo \"\$n $TAB_DEV/\$v \$(cat \$d/size)\"; done" | tr -d '\r' |
+		while read -r n v sectors; do echo "$n $v $((sectors * 512))"; done	# not on the tablet: its shell is 32-bit
 }
 
 tablet_hash() { on_tablet "sha256sum $1" | cut -d' ' -f1; }
