@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+# Stand-in for adb: runs the "tablet" commands locally against files in $FAKE_DEV.
+#   FAKE_MODEL=<codename>  FAKE_UID=<uid>  FAKE_DEVICES=<count>
+#   FAKE_FAIL=<name>       cut every dump of that partition short
+#   FAKE_MUTATE=<name>:<n> change the partition after each of its first n reads
+#   FAKE_BADWRITE=<name>   corrupt whatever is written to that partition
+# Commands that write (of=) are logged to $FAKE_DEV/writes.log.
+set -u
+T=$FAKE_DEV/tools
+if [ ! -d "$T" ]; then
+	mkdir -p "$T"
+	printf '#!/bin/sh\n[ "$1" = ro.product.device ] && echo "${FAKE_MODEL:-gts3llte}"\n' > "$T/getprop"
+	printf '#!/bin/sh\necho "${FAKE_UID:-0}"\n' > "$T/id"
+	chmod +x "$T"/*
+fi
+run() { PATH=$T:$PATH bash -c "$1"; }
+mutate() {	# <command>: change a partition behind the reader's back
+	[ -n "${FAKE_MUTATE:-}" ] || return 0
+	local name=${FAKE_MUTATE%:*} max=${FAKE_MUTATE#*:} c=$FAKE_DEV/reads n
+	case "$1" in *"$FAKE_DEV/dev/$name"*) ;; *) return 0 ;; esac
+	n=$(($(cat "$c" 2> /dev/null || echo 0) + 1)); echo "$n" > "$c"
+	[ "$n" -gt "$max" ] || printf '%08d' "$n" | dd of="$FAKE_DEV/dev/$name" conv=notrunc 2> /dev/null
+}
+case "${1:-}" in
+devices)
+	echo "List of devices attached"
+	for ((i = 0; i < ${FAKE_DEVICES:-1}; i++)); do printf 'fake%d\trecovery\n' "$i"; done ;;
+exec-out)
+	shift
+	if [ -n "${FAKE_FAIL:-}" ] && [[ "$*" == *"$FAKE_DEV/dev/$FAKE_FAIL"* ]]; then run "$*" | head -c 1000
+	else run "$*"; fi
+	mutate "$*" ;;
+shell)
+	shift; [ "${1:-}" != -T ] || shift
+	[[ "$*" != *of=* ]] || echo "$*" >> "$FAKE_DEV/writes.log"
+	run "$*"; rc=$?
+	if [ -n "${FAKE_BADWRITE:-}" ] && [[ "$*" == *"of=$FAKE_DEV/dev/$FAKE_BADWRITE"* ]]; then
+		printf 'corrupt!' | dd of="$FAKE_DEV/dev/$FAKE_BADWRITE" conv=notrunc 2> /dev/null
+	fi
+	mutate "$*"; exit $rc ;;
+*) echo "fake-adb: unsupported: $*" >&2; exit 99 ;;
+esac

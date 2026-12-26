@@ -1,0 +1,17 @@
+# Backups hold the IMEI and radio data. Never publish them.
+private/
+*.img
+*.img.xz
+*.img.part
+bdwlan30.bin
+gpt-primary.bin
+partitions.txt
+
+# Other people's releases: link to them instead
+downloads/
+
+# Working files
+docs/superpowers/
+.superpowers/
+.codex/
+.worktrees/
