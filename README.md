@@ -4,11 +4,12 @@ An attempt to wipe a 2017 Android tablet, give it a current Linux kernel, and ru
 [Omarchy](https://omarchy.org) on it. This page is the journal: what was done, what happened and
 what we learned, in order, mistakes included.
 
-> **Status: Omarchy runs on the tablet as a test, but isn't installed yet.** It was started from a folder on
-> top of Nura, a ready-made Linux with kernel 7.3.1. Don't erase a tablet based on this page yet.
+> **Status: Omarchy starts from the tablet's boot menu and works by touch, but isn't installed yet.** It runs from a
+> folder next to Nura, a ready-made Linux with kernel 7.3.1. Don't erase a tablet based on this page yet.
 
 - **[guide.md](guide.md)**: the steps to follow. Each is marked as worked or only planned.
 - **[Hyprland test results](docs/results/07-gate.md)**: what worked and what the real install still needs.
+- **[First real start](docs/results/08-trial.md)**: the complete system, checked on the tablet.
 - **[scripts/](scripts)**: backup and restore for the SM-T825. The backup has run on a real SM-T825; the restore has only run in tests.
 
 **The tablet:** SM-T825 (LTE), codename `gts3llte`, 4 GB RAM, 32 GB storage, with a plain magnetic cover
@@ -218,3 +219,26 @@ logs had the answer.
   standby from full. That is one measurement, and it includes a few minutes awake.
 
 **Learned.** Look at what the logs already recorded before planning a long test.
+
+## 2026-12-28: Omarchy starts on its own
+
+**Did.** Built the complete system on the laptop, copied it into a folder on the tablet, and gave it an entry in the
+boot menu. Nura is still there and still the default. [Full results](docs/results/08-trial.md).
+
+![Omarchy's desktop on the tablet, just after its first start](photos/05-omarchy-first-start.png)
+
+**Happened**
+- **The desktop appeared on the first try,** 21 seconds after the kernel started, with nothing typed. Touch, rotation,
+  Wi-Fi, video, sound and sleep work.
+- The three buttons at the top right are ours: on-screen keyboard, rotation lock, and ✕ to close an app.
+- **The laptop couldn't connect.** The firewall was refusing everything, even the USB cable we had set up for
+  exactly this kind of trouble. The owner typed one command on the tablet's own on-screen keyboard and let us in.
+- We blamed the order in which services start. The log said otherwise: Omarchy's firewall uses two features that
+  this kernel doesn't have.
+- We then called it fixed, and it wasn't. The tablet we tested on had already been changed by that one command, which
+  hid a third rule with the same problem. Checking the newly built system found it.
+- The video decoder failed on the first start and worked on the second, because its firmware is only copied during the first.
+
+**Learned**
+- Test a fix from the state a new user will be in, not on the machine you have been repairing.
+- A rescue path is only worth something once it has been tried.
