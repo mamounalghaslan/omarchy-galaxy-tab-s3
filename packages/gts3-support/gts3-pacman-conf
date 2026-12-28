@@ -1,0 +1,10 @@
+#!/bin/bash
+# This kernel has no Landlock, which pacman uses to fence off its downloads, and pacman refuses to work without
+# it unless told to. The rest of pacman's fence stays on. "omarchy refresh pacman" rewrites the file, so
+# gts3-pacman-conf.path runs this again whenever it changes.
+set -euo pipefail
+F=${GTS3_PACMAN_CONF:-/etc/pacman.conf}
+grep -q '^DisableSandboxFilesystem$' "$F" && exit 0
+grep -q '^\[options\]' "$F" || { echo "gts3-pacman-conf: no [options] in $F" >&2; exit 1; }
+sed '/^\[options\]/a DisableSandboxFilesystem' "$F" > "$F.gts3"
+chmod 644 "$F.gts3"; mv "$F.gts3" "$F"

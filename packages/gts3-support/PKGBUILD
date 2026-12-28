@@ -11,7 +11,7 @@ arch=(aarch64)
 url=https://github.com/mamounalghaslan/omarchy-galaxy-tab-s3
 license=(MIT)
 depends=(linux-gts3 bluez-utils iio-sensor-proxy linux-firmware-atheros linux-firmware-qcom
-	mkinitcpio device-mapper networkmanager pipewire wireplumber alsa-ucm-conf squeekboard libbsd)
+	mkinitcpio device-mapper btrfs-progs openssh networkmanager pipewire wireplumber alsa-ucm-conf squeekboard libbsd)
 makedepends=(ladspa)
 options=(!debug)
 backup=(etc/mkinitcpio.conf.d/zz-gts3.conf)
@@ -24,7 +24,10 @@ _files=(51-gts3lwifi-audio.conf 52-gts3-speaker.conf 60-gts3-wifi-powersave.conf
 	gts3-speaker-tables.h gts3-touch-resume gts3-touch-resume.service ucm2-gts3lwifi.conf
 	ucm2-gts3lwifi-HiFi.conf)
 source=("${_files[@]/#/$_port/}"
-	53-speaker-mono.conf initcpio-hook initcpio-install zz-gts3.conf gts3-mkboot gts3-boot.hook)
+	53-speaker-mono.conf initcpio-hook initcpio-install zz-gts3.conf gts3-mkboot gts3-boot.hook
+	gts3-undo 00-gts3-undo.hook gts3-pacman-conf gts3-wait-pacman-conf gts3-pacman-conf.path
+	gts3-pacman-conf.service gts3-usb-net gts3-usb-net.service 80-gts3-usb.network 80-gts3-usb-unmanaged.conf
+	05-gts3-ssh.conf)
 sha256sums=(
 	9784e397b28ea8fa7870bd13331418886f3075f3f4b6bfb6a8bd2ad626c6e2d4
 	f4f0e7c6cae7be088a75440e49ac495dc127c7e94722fec309e0bf5abb633392
@@ -56,6 +59,17 @@ sha256sums=(
 	SKIP
 	SKIP
 	SKIP
+	SKIP
+	SKIP
+	SKIP
+	SKIP
+	SKIP
+	SKIP
+	SKIP
+	SKIP
+	SKIP
+	SKIP
+	SKIP
 	SKIP)
 
 prepare() {
@@ -76,7 +90,8 @@ package() {
 	install -Dm644 ./*.service ./*.timer ./*.path -t "$sys"
 	for w in sysinit.target:gts3-firmware.service sysinit.target:gts3-clock.service paths.target:gts3-clock-sync.path \
 		basic.target:gts3-battery-scale.service timers.target:gts3-battery-scale-save.timer \
-		systemd-suspend.service:gts3-touch-resume.service; do
+		systemd-suspend.service:gts3-touch-resume.service \
+		paths.target:gts3-pacman-conf.path multi-user.target:gts3-usb-net.service; do
 		install -d "$sys/${w%:*}.wants"; ln -s "../${w#*:}" "$sys/${w%:*}.wants/"
 	done
 	install -Dm644 ./*.rules -t "$pkgdir/usr/lib/udev/rules.d"
@@ -99,4 +114,10 @@ package() {
 	install -d "$pkgdir/etc/pacman.d/hooks"
 	ln -s /dev/null "$pkgdir/etc/pacman.d/hooks/90-mkinitcpio-install.hook"
 	ln -s /dev/null "$pkgdir/etc/pacman.d/hooks/60-mkinitcpio-remove.hook"
+	install -Dm755 gts3-undo gts3-pacman-conf gts3-usb-net -t "$pkgdir/usr/bin"
+	install -Dm755 gts3-wait-pacman-conf -t "$pkgdir/usr/lib/gts3"
+	install -Dm644 00-gts3-undo.hook -t "$pkgdir/usr/share/libalpm/hooks"
+	install -Dm644 80-gts3-usb.network -t "$pkgdir/usr/lib/systemd/network"
+	install -Dm644 80-gts3-usb-unmanaged.conf -t "$pkgdir/usr/lib/NetworkManager/conf.d"
+	install -Dm644 05-gts3-ssh.conf -t "$pkgdir/etc/ssh/sshd_config.d"
 }

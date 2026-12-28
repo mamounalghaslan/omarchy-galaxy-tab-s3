@@ -1,0 +1,9 @@
+#!/bin/bash
+# For ~/.config/omarchy/hooks/pre-refresh-pacman.d/: Omarchy has just rewritten /etc/pacman.conf and is about to
+# use it. Wait until gts3-pacman-conf.path has put our line back.
+for _ in $(seq 100); do
+	grep -q '^DisableSandboxFilesystem$' /etc/pacman.conf && exit 0
+	sleep 0.1
+done
+echo "gts3: /etc/pacman.conf lacks DisableSandboxFilesystem, run: sudo gts3-pacman-conf" >&2
+exit 1

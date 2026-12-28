@@ -1,0 +1,6 @@
+[Unit]
+Description=Put back the pacman setting this kernel needs
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/gts3-pacman-conf

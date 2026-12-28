@@ -1,0 +1,52 @@
+#!/bin/bash
+# One step back for Omarchy on the Galaxy Tab S3.
+#   gts3-undo take   copy the running system (not personal files) before packages change; at most once per start,
+#                    so that the copy is always of a system that did start. Runs by itself, see 00-gts3-undo.hook.
+#   gts3-undo keep   run this after starting "Omarchy, before the last update" from the boot menu: makes that
+#                    system the normal one again.
+set -euo pipefail
+die() { echo "gts3-undo: $*" >&2; exit 1; }
+RUN=${GTS3_RUN:-/run} B=${GTS3_BOOT:-/boot}/gts3
+
+here=$(findmnt -n -o FSROOT / || true)
+btrfs_root() { [ "$(findmnt -n -o FSTYPE / || true)" = btrfs ]; }
+open_top() {	# the drive's top level, where @ and @undo are folders
+	TOP=${GTS3_TOP:-}
+	[ -z "$TOP" ] || return 0
+	TOP=$(mktemp -d /run/gts3-undo.XXXXXX); trap 'umount "$TOP" && rmdir "$TOP"' EXIT
+	mount -o subvolid=5 "$(findmnt -n -v -o SOURCE /)" "$TOP"
+}
+gone() { [ ! -e "$1" ] || btrfs subvolume delete -R "$1" > /dev/null; }
+
+case "${1:-}" in
+take)
+	# a trial from a folder, a build on a PC, or the undo system itself: nothing to copy
+	btrfs_root && [ "$here" = /@ ] || exit 0
+	[ ! -e "$RUN/gts3-undo.taken" ] || exit 0
+	open_top
+	gone "$TOP/@undo.new"
+	btrfs subvolume snapshot "$TOP/@" "$TOP/@undo.new" > /dev/null || die "could not copy the system, so nothing was changed"
+	rm -rf "$B/omarchy-undo.new"
+	cp -r "$B/omarchy" "$B/omarchy-undo.new" && sync -f "$B" || die "could not copy the startup files, so nothing was changed"
+	gone "$TOP/@undo"; mv -T "$TOP/@undo.new" "$TOP/@undo"
+	rm -rf "$B/omarchy-undo"; mv -T "$B/omarchy-undo.new" "$B/omarchy-undo"
+	sync -f "$TOP"; sync -f "$B"
+	: > "$RUN/gts3-undo.taken"
+	echo "gts3-undo: this system can be started again from the boot menu if the update goes wrong"
+	;;
+keep)
+	btrfs_root && [ "$here" = /@undo ] || die "start \"Omarchy, before the last update\" from the boot menu first"
+	open_top
+	gone "$TOP/@new"
+	btrfs subvolume snapshot "$TOP/@undo" "$TOP/@new" > /dev/null || die "could not copy the system, so nothing was changed"
+	rm -rf "$B/omarchy.new"
+	cp -r "$B/omarchy-undo" "$B/omarchy.new" && sync -f "$B" || die "could not copy the startup files, so nothing was changed"
+	mv --exchange -T "$TOP/@new" "$TOP/@"
+	mv --exchange -T "$B/omarchy.new" "$B/omarchy"
+	sync -f "$TOP"; sync -f "$B"
+	gone "$TOP/@new"; rm -rf "$B/omarchy.new"
+	echo "gts3-undo: done, restart to use it"
+	;;
+*)
+	sed -n '2,6s/^# \?//p' "$0" >&2; exit 2 ;;
+esac

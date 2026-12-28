@@ -254,6 +254,71 @@ t_mkboot_replaces_and_keeps_previous() {
 	[ "$(ls "$D/boot/gts3" | xargs)" = "omarchy omarchy-previous" ] || fail "left behind: $(ls "$D/boot/gts3" | xargs)"
 }
 
+undo_setup() {	# a fake btrfs drive in $D/top; $1: the subvolume the system runs from
+	D=$(mktemp -d); trap 'rm -rf "$D"' EXIT
+	mkdir -p "$D"/{bin,run} "$D"/top/{@,@home,@undo} "$D"/boot/gts3/omarchy
+	echo now > "$D/top/@/state"; echo older > "$D/top/@undo/state"; echo now > "$D/boot/gts3/omarchy/initramfs"; echo mine > "$D/top/@home/file"
+	printf '#!/bin/bash\n[ "${@: -2:1}" = FSTYPE ] && echo ${FSTYPE:-btrfs} || echo "$ROOT_SUBVOL"\n' > "$D/bin/findmnt"
+	cat > "$D/bin/btrfs" <<-'F'
+		#!/bin/bash
+		echo "$*" >> "$LOG"
+		[ -z "${BTRFS_FAIL:-}" ] || exit 1
+		case "$1 $2" in
+		"subvolume snapshot") [ ! -e "$4" ] && cp -r "$3" "$4" ;;
+		"subvolume delete") shift 2; [ "$1" != -R ] || shift; rm -r "$1" ;;
+		*) exit 9 ;;
+		esac
+	F
+	chmod +x "$D"/bin/*; export LOG=$D/log ROOT_SUBVOL=/$1 GTS3_TOP=$D/top GTS3_RUN=$D/run GTS3_BOOT=$D/boot
+}
+undo() { PATH=$D/bin:$PATH bash "$SUP/gts3-undo" "$@" > "$D/out" 2>&1; }
+state() { cat "$D/top/$1/state"; }
+
+t_undo_taken_once_per_start() {
+	undo_setup @
+	undo take || fail "exit $?: $(cat "$D/out")"
+	[ "$(state @undo)" = now ] || fail "copy not taken"
+	[ "$(cat "$D/boot/gts3/omarchy-undo/initramfs")" = now ] || fail "startup files not copied"
+	echo half-updated > "$D/top/@/state"
+	undo take || fail "second run failed"
+	[ "$(state @undo)" = now ] || fail "a second transaction replaced the good copy"
+	[ "$(ls "$D/top" | xargs)" = "@ @home @undo" ] || fail "left behind: $(ls "$D/top" | xargs)"
+}
+t_undo_replaced_only_after_new_copy_exists() {
+	undo_setup @; export BTRFS_FAIL=1
+	undo take; [ $? = 1 ] || fail "a failed copy did not stop the update"
+	[ "$(state @undo)" = older ] || fail "the old copy is gone"
+	unset BTRFS_FAIL; : > "$LOG"; undo take || fail "retry failed: $(cat "$D/out")"
+	head -1 "$LOG" | grep -q '^subvolume snapshot' || fail "deleted before copying: $(cat "$LOG")"
+}
+t_undo_skipped_quietly_when_root_is_not_btrfs() {
+	undo_setup @; FSTYPE=ext4 undo take || fail "exit $?"
+	[ ! -s "$D/out" ] && [ ! -e "$LOG" ] || fail "did something: $(cat "$D/out")"
+	ROOT_SUBVOL=/@undo undo take || fail "exit $? from the undo system"
+	[ "$(state @undo)" = older ] || fail "overwrote the system it runs from"
+}
+t_keep_refuses_from_normal_system() {
+	undo_setup @; undo keep; [ $? = 1 ] || fail "accepted"
+	[ ! -e "$LOG" ] && [ "$(state @)" = now ] || fail "changed something"
+}
+t_keep_makes_undo_system_the_normal_one() {
+	undo_setup @undo; mkdir "$D/boot/gts3/omarchy-undo"; echo older > "$D/boot/gts3/omarchy-undo/initramfs"
+	undo keep || fail "exit $?: $(cat "$D/out")"
+	[ "$(state @)" = older ] && [ "$(state @undo)" = older ] || fail "not kept: $(state @)"
+	[ "$(cat "$D/boot/gts3/omarchy/initramfs")" = older ] || fail "startup files not restored"
+	[ "$(cat "$D/top/@home/file")" = mine ] || fail "touched personal files"
+	[ "$(ls "$D/top" | xargs)" = "@ @home @undo" ] || fail "left behind: $(ls "$D/top" | xargs)"
+}
+t_pacman_conf_setting_restored_once() {
+	D=$(mktemp -d); trap 'rm -rf "$D"' EXIT; export GTS3_PACMAN_CONF=$D/pacman.conf
+	printf '#DisableSandboxFilesystem\n[options]\nColor\n[core]\nServer = x\n' > "$D/pacman.conf"
+	bash "$SUP/gts3-pacman-conf" || fail "exit $?"; bash "$SUP/gts3-pacman-conf" || fail "exit $?"
+	[ "$(grep -c '^DisableSandboxFilesystem$' "$D/pacman.conf")" = 1 ] || fail "$(cat "$D/pacman.conf")"
+	[ "$(pacman-conf --config "$D/pacman.conf" 2> /dev/null | grep -c DisableSandboxFilesystem)" = 1 ] || fail "pacman does not see it"
+	[ "$(grep -v '^DisableSandboxFilesystem$' "$D/pacman.conf")" = "$(printf '#DisableSandboxFilesystem\n[options]\nColor\n[core]\nServer = x')" ] || fail "changed other lines"
+	[ "$(stat -c %a "$D/pacman.conf")" = 644 ] || fail "mode"
+}
+
 pass=0 bad=0
 for t in $(declare -F | awk '{print $3}' | grep '^t_'); do
 	[ -z "${1:-}" ] || [ "$t" = "t_$1" ] || continue

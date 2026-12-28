@@ -1,0 +1,25 @@
+#!/bin/bash
+# The tablet as a network adapter for a PC on its USB cable: 172.16.42.1, with SSH (keys only) for rescue.
+set -euo pipefail
+G=/sys/kernel/config/usb_gadget/gts3
+case "${1:-}" in
+start)
+	modprobe libcomposite
+	[ ! -d "$G" ] || "$0" stop
+	mkdir "$G"; cd "$G"
+	echo 0x1d6b > idVendor; echo 0x0104 > idProduct	# Linux Foundation, composite gadget
+	mkdir strings/0x409 configs/c.1 functions/ncm.usb0
+	echo Omarchy > strings/0x409/manufacturer; echo "Galaxy Tab S3" > strings/0x409/product
+	echo usb%d > functions/ncm.usb0/ifname 2> /dev/null || true
+	ln -s functions/ncm.usb0 configs/c.1/
+	set -- /sys/class/udc/*
+	[ -e "$1" ] || { echo "gts3-usb-net: no USB device controller" >&2; exit 1; }
+	echo "${1##*/}" > UDC
+	;;
+stop)
+	[ -d "$G" ] || exit 0
+	cd "$G"; echo > UDC || true
+	rm -f configs/c.1/ncm.usb0; rmdir configs/c.1 functions/ncm.usb0 strings/0x409; cd /; rmdir "$G"
+	;;
+*) echo "usage: gts3-usb-net start|stop" >&2; exit 2 ;;
+esac

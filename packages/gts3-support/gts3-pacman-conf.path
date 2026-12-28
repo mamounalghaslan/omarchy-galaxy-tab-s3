@@ -1,0 +1,8 @@
+[Unit]
+Description=Watch pacman's settings for the line this kernel needs
+
+[Path]
+PathChanged=/etc/pacman.conf
+
+[Install]
+WantedBy=paths.target

@@ -1,0 +1,12 @@
+[Trigger]
+Type = Package
+Operation = Install
+Operation = Upgrade
+Operation = Remove
+Target = *
+
+[Action]
+Description = Keeping a copy of the system from before this change...
+When = PreTransaction
+Exec = /usr/bin/gts3-undo take
+AbortOnFail

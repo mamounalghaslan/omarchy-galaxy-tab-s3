@@ -1,0 +1,14 @@
+[Unit]
+Description=Rescue network over the USB cable
+Wants=systemd-networkd.service
+After=sys-kernel-config.mount systemd-modules-load.service
+Requires=sys-kernel-config.mount
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/bin/gts3-usb-net start
+ExecStop=/usr/bin/gts3-usb-net stop
+
+[Install]
+WantedBy=multi-user.target
