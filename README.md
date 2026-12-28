@@ -197,7 +197,7 @@ that the cover is a plain magnetic one.
 four speakers on the LTE model: on some units their pins may belong to a protected part of the processor,
 and touching those restarts the tablet. The top pair plays the left channel, so everything that was only on the
 left was lost: of three test sounds (left, right, both), the owner heard two. A small
-[PipeWire setting](config/pipewire/53-speaker-mono.conf) now mixes both channels, and all three can be heard, still from one
+[PipeWire setting](packages/gts3-support/53-speaker-mono.conf) now mixes both channels, and all three can be heard, still from one
 side of the tablet. Getting the top pair to play is a separate experiment.
 
 **Learned.** Check that a fix is really running before asking someone to listen. Our first attempt hadn't loaded,

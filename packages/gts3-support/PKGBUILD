@@ -1,0 +1,85 @@
+# What Omarchy needs to run on a Galaxy Tab S3 (SM-T825). Most of it is the work of the mainline port,
+# github.com/wh1ter0z3/gts3lwifi-mainline, taken from one fixed commit and checked by checksum.
+# Left out on purpose: gts3-recovery-done (writes the misc partition) and everything that needs rmtfs
+# (writes the modem's calibration partitions).
+pkgname=gts3-support
+pkgver=1
+pkgrel=1
+pkgdesc="Hardware support for Omarchy on the Samsung Galaxy Tab S3 (SM-T825)"
+arch=(aarch64)
+url=https://github.com/mamounalghaslan/omarchy-galaxy-tab-s3
+license=(MIT)
+depends=(linux-gts3 bluez-utils iio-sensor-proxy linux-firmware-atheros linux-firmware-qcom
+	networkmanager pipewire wireplumber alsa-ucm-conf squeekboard libbsd)
+makedepends=(ladspa)
+options=(!debug)
+_port=https://raw.githubusercontent.com/wh1ter0z3/gts3lwifi-mainline/2f7425911323c3261133bed6aeacfe368ff5f83a/pmaports/device-samsung-gts3lwifi
+_files=(51-gts3lwifi-audio.conf 52-gts3-speaker.conf 60-gts3-wifi-powersave.conf 61-gts3-accel.rules
+	61-gts3-keys.hwdb 61-gts3-keys.rules 90-gts3-bdaddr.rules gts3-battery-scale
+	gts3-battery-scale-save.service gts3-battery-scale-save.timer gts3-battery-scale.service gts3-bdaddr
+	gts3-bdaddr.service gts3-clock gts3-clock.service gts3-clock-sync.path
+	gts3-clock-sync.service gts3-firmware gts3-firmware.service gts3-speaker.c
+	gts3-speaker-tables.h gts3-touch-resume gts3-touch-resume.service ucm2-gts3lwifi.conf
+	ucm2-gts3lwifi-HiFi.conf)
+source=("${_files[@]/#/$_port/}"
+	53-speaker-mono.conf)
+sha256sums=(
+	9784e397b28ea8fa7870bd13331418886f3075f3f4b6bfb6a8bd2ad626c6e2d4
+	f4f0e7c6cae7be088a75440e49ac495dc127c7e94722fec309e0bf5abb633392
+	96aaa3293549413bdb01479055bd10e44e7f2adf0bc4e28e6b7e6711c6d63818
+	ef78b1d1be9d93f0cfdd13df67f220fdf5cac48dfb426fdf7b5326e60bf4088f
+	71f5bcd49e772d4f0c1addd7725176fafa9726e81eab45a1deb42a35d711088e
+	0e867dddbb21ea3d3ea4e60c988ef1416f2916193b465b29b365c81c9273e882
+	ecc786c258f52bc59f324d04e847de6edfb81891e8506b9c2c8ea4715b04cb14
+	d1c197f43cf41b6805bdbf451bb7a16ef202e8eee6d9ba031bdbc33c66a6f925
+	f41af2254a58622e24a02226f194b3420bfb7d77ede81c41ca9b226003a1353e
+	9ab4efebd04cdc33c6eef4de2f0322f5957e38516fb90af4493558da1bd2a761
+	b955dcc86c9a39276c727030f6622235059d919cf2ca8f1241fbafd926f6f362
+	c8c1a6d31aab69a3a56eac5788c214f417c87a435d1739f43ff9787cd5151c35
+	9482062cd0b9cb54f46d4d269942f574fab22da7fb384b1d77a1b597478dbbfb
+	d2c5b4cf5e45fff8412a573106d571d9c0cd73ac006a457e568c98128abfb927
+	8369312f9a02d0dcb66786a4aceae08a1926253caf7704f3326e94f13a63ea63
+	188ff296828aa1c38dcc37c4db49cb8b9d02d6fd433ce05cfe04f0b3f22fefd7
+	23eb865249070427c8381df9d006e4d6bbbde70a4c5bdb6ca4b7e638dd2e81f1
+	3abe172648f8dbf2d074b41346df7192193cf8d80142057ee60c01f384f39c3f
+	903e90bbe77f1c9d73dd60a59efb5e8157944d2d460b5405ab8243fc0d6d9dfe
+	bf17f630bf35f786411f28c36bc1b23162b9eef2553e4a0c6399d8adf162dfd3
+	b1951697f444b25d9429df55880bd7becc7ccecfbffe92d3feedc913cdc69b8b
+	9369bb0c112bf39829a9453414ae7d5598504221b2a17237e0e7a6b9a5e696e3
+	6bac03684049451e967cf057baa3adb50ada63d08d9383436a3d5f5781342099
+	d9118a8e57f4939cda1ea557c157288c3676c8edc9f0e0a4792bf680eb7708d3
+	4bc506a2d4eb0df2081ad1782cf545e70bcd2b56f7deee9feb775a0d8b056768
+	c2352e3576d5d8758a141ba1509c71fb8e20d55da3774795e4bd6c0c3bde2192)
+
+prepare() {
+	# efs holds the tablet's identity: "ro" alone may still replay its journal, which writes to it
+	sed -i 's|^\tmount -o ro "$dev" "$tmp/$1"$|\tcase $1 in efs) o=ro,noload ;; *) o=ro ;; esac\n\tmount -o $o "$dev" "$tmp/$1"|' gts3-firmware
+	grep -q 'efs) o=ro,noload' gts3-firmware
+	sed -i 's|/usr/libexec/|/usr/lib/gts3/|; s|/usr/sbin/|/usr/bin/|' ./*.service
+}
+
+build() {
+	${CC:-gcc} -O2 -ffast-math -shared -fPIC -o gts3_speaker.so gts3-speaker.c -lm
+}
+
+package() {
+	local sys="$pkgdir/usr/lib/systemd/system" w
+	install -Dm755 gts3-firmware gts3-bdaddr gts3-clock gts3-touch-resume -t "$pkgdir/usr/bin"
+	install -Dm755 gts3-battery-scale -t "$pkgdir/usr/lib/gts3"
+	install -Dm644 ./*.service ./*.timer ./*.path -t "$sys"
+	for w in sysinit.target:gts3-firmware.service sysinit.target:gts3-clock.service paths.target:gts3-clock-sync.path \
+		basic.target:gts3-battery-scale.service timers.target:gts3-battery-scale-save.timer \
+		systemd-suspend.service:gts3-touch-resume.service; do
+		install -d "$sys/${w%:*}.wants"; ln -s "../${w#*:}" "$sys/${w%:*}.wants/"
+	done
+	install -Dm644 ./*.rules -t "$pkgdir/usr/lib/udev/rules.d"
+	install -Dm644 61-gts3-keys.hwdb -t "$pkgdir/usr/lib/udev/hwdb.d"
+	install -Dm644 60-gts3-wifi-powersave.conf -t "$pkgdir/usr/lib/NetworkManager/conf.d"
+	install -Dm644 51-gts3lwifi-audio.conf -t "$pkgdir/usr/share/wireplumber/wireplumber.conf.d"
+	install -Dm644 52-gts3-speaker.conf 53-speaker-mono.conf -t "$pkgdir/usr/share/pipewire/pipewire.conf.d"
+	install -Dm755 gts3_speaker.so -t "$pkgdir/usr/lib/ladspa"
+	install -Dm644 ucm2-gts3lwifi.conf "$pkgdir/usr/share/alsa/ucm2/Samsung/gts3lwifi/gts3lwifi.conf"
+	install -Dm644 ucm2-gts3lwifi-HiFi.conf "$pkgdir/usr/share/alsa/ucm2/Samsung/gts3lwifi/HiFi.conf"
+	install -d "$pkgdir/usr/share/alsa/ucm2/conf.d/apq8096"
+	ln -s ../../Samsung/gts3lwifi/gts3lwifi.conf "$pkgdir/usr/share/alsa/ucm2/conf.d/apq8096/Galaxy Tab S3.conf"
+}

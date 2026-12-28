@@ -167,6 +167,42 @@ t_restore_bad_write() {
 	FAKE_BADWRITE=boot restore boot --yes-write-boot; [ $? = 1 ] || fail "a corrupted write passed"
 }
 
+# the packages for the tablet, built by scripts/build-packages.sh
+PKG=$S/../downloads/packages
+pkg_file() { ls "$PKG"/$1-[0-9]*-aarch64.pkg.tar.zst 2> /dev/null | tail -1 | grep . || fail "$1 is not built"; }
+pkg_unpack() { local f; f=$(pkg_file "$1") || { echo "$f"; exit 1; }; D=$(mktemp -d); trap 'rm -rf "$D"' EXIT; bsdtar -xf "$f" -C "$D" || fail unpack; }
+
+t_kernel_package_has_msm_and_no_boot_files() {
+	pkg_unpack linux-gts3
+	[ -f "$D/usr/lib/modules/7.3.1/kernel/drivers/gpu/drm/msm/msm.ko.zst" ] || fail "no display driver"
+	[ "$(hash_of "$D/usr/lib/gts3/kernel/vmlinuz")" = 8f651ecd5d59dfdb3df238df1e65f1fad00bdb648d8e1bd2a471f79313bf4d0f ] || fail "not the kernel Nura runs"
+	[ "$(hash_of "$D/usr/lib/gts3/kernel/msm8996-samsung-gts3llte.dtb")" = dbc2458ac4379be33486ab0820bac3e4e54326256c6bcd2847b32771231d079e ] || fail "not the device tree Nura uses"
+	[ ! -e "$D/boot" ] && [ ! -e "$D/lib" ] || fail "files in /boot or /lib"
+	[ ! -e "$D/.INSTALL" ] || fail "has an install script"
+}
+t_support_package_mounts_efs_readonly_noload() {	# runs the real programs with a stand-in for mount
+	pkg_unpack gts3-support
+	mkdir -p "$D"/{bin,parts,fw}; touch "$D"/parts/{efs,apnhlos,modem,system} "$D/capacity_max"
+	printf '#!/bin/sh\necho "$@" >> "%s/mounts"\n' "$D" > "$D/bin/mount"
+	printf '#!/bin/sh\n' > "$D/bin/umount"; printf '#!/bin/sh\n' > "$D/bin/btmgmt"; chmod +x "$D"/bin/*
+	local f found; found=$(grep -rlE 'by-partlabel' "$D/usr" --include='gts3-*' --exclude='*.service' | sort)
+	[ "$(sed 's|.*/||' <<< "$found" | xargs)" = "gts3-bdaddr gts3-firmware gts3-battery-scale" ] || fail "programs that open partitions: $found"
+	for f in $found; do
+		sed -e "s|/dev/disk/by-partlabel|$D/parts|g; s|/lib/firmware/updates|$D/fw|; s|/sys/class/power_supply/sm5705-battery|$D|; s|/var/lib/gts3-battery|$D/none|; s|\[ -b |[ -e |" "$f" > "$D/prog"
+		: > "$D/mounts"; PATH=$D/bin:$PATH sh "$D/prog" restore > /dev/null 2>&1
+		grep -q "parts/efs" "$D/mounts" || fail "${f##*/} never mounted efs in this test"
+		! grep "parts/efs" "$D/mounts" | grep -v -- '-o ro,noload ' || fail "${f##*/} mounts efs without ro,noload"
+		! grep -v -- '-o ro' "$D/mounts" || fail "${f##*/} mounts something writable"
+	done
+}
+t_support_package_has_no_recovery_done_or_rmtfs() {
+	pkg_unpack gts3-support
+	local bad; bad=$(find "$D" | grep -E 'recovery-done|rmtfs|tqftpserv|gnss|waydroid|greeter-sleep|charger') && fail "$bad"
+	! grep -rnE '^[^#]*(by-partlabel/|mount_part )(misc|modemst|fsg|fsc|persist)' "$D/usr" || fail "touches partitions it must not"
+	[ -f "$D/usr/lib/udev/rules.d/61-gts3-accel.rules" ] || fail "no rotation rule"
+	file "$D/usr/lib/ladspa/gts3_speaker.so" | grep -q 'ARM aarch64' || fail "speaker plugin is not for ARM"
+}
+
 pass=0 bad=0
 for t in $(declare -F | awk '{print $3}' | grep '^t_'); do
 	[ -z "${1:-}" ] || [ "$t" = "t_$1" ] || continue

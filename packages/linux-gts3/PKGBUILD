@@ -1,0 +1,33 @@
+# The Galaxy Tab S3 kernel from the mainline port (github.com/wh1ter0z3/gts3lwifi-mainline), as a
+# pacman package. Same files as the port's Nura test 5.3, checked by checksum; nothing is rebuilt.
+# It never touches /boot itself: gts3-support's gts3-mkboot does, after checking the startup image.
+pkgname=linux-gts3
+pkgver=7.3.1
+pkgrel=1
+pkgdesc="Linux for the Samsung Galaxy Tab S3 (SM-T825), from the gts3lwifi-mainline port"
+arch=(aarch64)
+url=https://github.com/wh1ter0z3/gts3lwifi-mainline
+license=(GPL-2.0-only)
+depends=(kmod)
+makedepends=(e2fsprogs xz)
+options=(!strip !debug)
+source=("gts3-test5.3-nura.zip::$url/releases/download/test5.3/gts3-test5.3-nura.zip")
+noextract=(gts3-test5.3-nura.zip)
+sha256sums=(e4cd79650c1f8c768ba17273193126b5b544a68d97bbc0729957cc700cb02620)
+
+prepare() {
+	bsdtar -xOf gts3-test5.3-nura.zip nura-root.img.xz | xz -T0 -dc | cp --sparse=always /dev/stdin root.img
+	bsdtar -xOf gts3-test5.3-nura.zip nura-boot.tar | bsdtar -xf - ./vmlinuz ./msm8996-samsung-gts3llte.dtb
+	mkdir -p modules
+	debugfs -R "rdump /usr/lib/modules/$pkgver modules" root.img > /dev/null 2>&1
+	rm root.img
+	[ -f modules/$pkgver/kernel/drivers/gpu/drm/msm/msm.ko.zst ]
+}
+
+package() {
+	install -d "$pkgdir/usr/lib/modules"
+	cp -r --no-preserve=ownership modules/$pkgver "$pkgdir/usr/lib/modules/"
+	rm -f "$pkgdir/usr/lib/modules/$pkgver/build"
+	find "$pkgdir" -type d -exec chmod 755 {} + -o -type f -exec chmod 644 {} +
+	install -Dm644 vmlinuz msm8996-samsung-gts3llte.dtb -t "$pkgdir/usr/lib/gts3/kernel"
+}

@@ -3,9 +3,10 @@
 # Needs an Omarchy or Arch PC with qemu-user-static-binfmt and the Omarchy package (for the keys).
 # Every package's signature is checked. No kernel or boot loader goes in: the tablet has its own.
 # usage: build-rootfs.sh <out.tar.zst>        CACHE=<folder> keeps downloads between runs
+#        PACKAGES="..." builds from another package list
 set -euo pipefail
 # squeekboard needs libbsd but its package does not say so
-PACKAGES="base archlinuxarm-keyring omarchy foot chromium mesa mesa-utils squeekboard libbsd grim"
+PACKAGES=${PACKAGES:-"base archlinuxarm-keyring omarchy foot chromium mesa mesa-utils squeekboard libbsd grim"}
 FORBIDDEN='^(linux|linux-aarch64|linux-omarchy.*|omarchy-boot.*|limine.*)$'
 ALARM_KEY=68B3537F39A313B3E574D06777193F152BDBE6A6
 KEYS=/usr/share/omarchy/default/pacman/keys/$ALARM_KEY.asc
