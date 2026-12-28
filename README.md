@@ -194,7 +194,12 @@ that the cover is a plain magnetic one.
 
 **Half the speakers.** In Plasma, sound comes from one side only. The port switches off the top two of the
 four speakers on the LTE model: on some units their pins may belong to a protected part of the processor,
-and touching those restarts the tablet. From the port's code, the top pair plays the left channel, so that half of
-stereo sound is probably lost. Still to be confirmed by ear.
+and touching those restarts the tablet. The top pair plays the left channel, so everything that was only on the
+left was lost: of three test sounds (left, right, both), the owner heard two. A small
+[PipeWire setting](config/pipewire/53-speaker-mono.conf) now mixes both channels, and all three can be heard, still from one
+side of the tablet. Getting the top pair to play is a separate experiment.
+
+**Learned.** Check that a fix is really running before asking someone to listen. Our first attempt hadn't loaded,
+and the first measurement was taken at the wrong point.
 
 **Decision: go.** Omarchy will replace Nura.
