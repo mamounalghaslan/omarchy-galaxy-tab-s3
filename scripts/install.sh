@@ -32,7 +32,7 @@ if [ -n "${TAB_BOOT:-}" ]; then BOOT=$TAB_BOOT	# tests
 else
 	BOOT=/tmp/gts3boot
 	on_tablet "mkdir -p $BOOT; grep -q ' $BOOT ' /proc/mounts || mount -t ext2 $TAB_GTS3/gts3_boot $BOOT"
-	trap 'on_tablet "sync; umount $BOOT" || true' EXIT
+	trap 'on_tablet "sync; umount -D $BOOT" || true' EXIT
 fi
 MENU=$BOOT/extlinux/extlinux.conf
 put() { "$ADB" shell -T "cat > $2" < "$1"; [ "$(tablet_hash "$2")" = "$(file_hash "$1")" ] || die "$2 did not arrive"; }
@@ -46,7 +46,8 @@ for d in omarchy omarchy-undo; do	# the first undo is the system as installed
 done
 
 log "Writing $((bytes / 1048576)) MiB over Nura..."
-"$ADB" shell -T "dd of=$node bs=$BLOCK conv=fsync,notrunc 2>/dev/null" < "$IMG" || log "the write reported an error; checking what arrived"
+# not dd: the recovery's cannot take large blocks through adb ("Bad address")
+"$ADB" shell -T "cat > $node && sync" < "$IMG" || log "the write reported an error; checking what arrived"
 on_tablet "echo 3 > /proc/sys/vm/drop_caches" 2> /dev/null || true
 got=$(on_tablet "dd if=$node bs=$BLOCK count=$((bytes / BLOCK)) 2>/dev/null | sha256sum" | cut -d' ' -f1)
 [ "$got" = "$want" ] || die "what arrived does not match the image. Do not restart the tablet: run this again"

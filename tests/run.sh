@@ -523,6 +523,10 @@ t_firewall_exceptions_come_after_the_firewall() {	# ufw can only add a rule to c
 	grep -q '^After=.*ufw.service' "$u" && ! grep -q '^Before=.*ufw.service' "$u" || fail "$(grep -E '^(After|Before)=' "$u")"
 }
 
+t_install_can_be_run_twice() {	# the recovery's umount also frees the loop device under it, unless told not to
+	! grep -E 'umount \$BOOT' "$S/install.sh" || fail "umount without -D"
+}
+
 pass=0 bad=0
 for t in $(declare -F | awk '{print $3}' | grep '^t_'); do
 	[ -z "${1:-}" ] || [ "$t" = "t_$1" ] || continue

@@ -25,7 +25,8 @@ read -r node bytes <<< "$(part_list | awk -v n="$NAME" '$1 == n { print $2, $3 }
 ! on_tablet "cat $TAB_MOUNTS" | awk '{ print $1 }' | grep -qxE "$node|/dev/.*/by-name/$NAME" || die "$NAME is mounted on the tablet: do this from recovery"
 
 log "Writing $NAME ($((bytes / 1048576)) MiB)..."
-"$ADB" shell -T "dd of=$node bs=4194304 conv=fsync 2>/dev/null" < "$IMG" || log "the write reported an error; checking what arrived"
+# not dd: the recovery's cannot take large blocks through adb ("Bad address")
+"$ADB" shell -T "cat > $node && sync" < "$IMG" || log "the write reported an error; checking what arrived"
 on_tablet "echo 3 > /proc/sys/vm/drop_caches" 2> /dev/null || true
 [ "$(tablet_hash "$node")" = "$want" ] || die "$NAME does not match the image after writing. Do not restart the tablet: run this again"
 log "$NAME restored and checked"

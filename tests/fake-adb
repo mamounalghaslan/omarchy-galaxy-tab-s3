@@ -4,13 +4,21 @@
 #   FAKE_FAIL=<name>       cut every dump of that partition short
 #   FAKE_MUTATE=<name>:<n> change the partition after each of its first n reads
 #   FAKE_BADWRITE=<name>   corrupt whatever is written to that partition
-# Commands that write (of=) are logged to $FAKE_DEV/writes.log.
+# Commands that write to a partition are logged to $FAKE_DEV/writes.log.
 set -u
 T=$FAKE_DEV/tools
 if [ ! -d "$T" ]; then
 	mkdir -p "$T"
 	printf '#!/bin/sh\n[ "$1" = ro.product.device ] && echo "${FAKE_MODEL:-gts3llte}"\n' > "$T/getprop"
 	printf '#!/bin/sh\necho "${FAKE_UID:-0}"\n' > "$T/id"
+	# the recovery's dd (toybox 0.8.4) cannot take large blocks through adb: "stdin: read error: Bad address"
+	cat > "$T/dd" <<-'D'
+		#!/bin/bash
+		bs=512 in=
+		for a; do case $a in bs=*) bs=${a#bs=} ;; if=*) in=y ;; esac; done
+		[ -n "$in" ] || [ "$bs" -le 65536 ] || { echo "dd: stdin: read error: Bad address" >&2; exit 1; }
+		PATH=${PATH#*:} exec dd "$@"
+	D
 	chmod +x "$T"/*
 fi
 run() {
@@ -36,9 +44,9 @@ exec-out)
 	mutate "$*" ;;
 shell)
 	shift; [ "${1:-}" != -T ] || shift
-	[[ "$*" != *of=* ]] || echo "$*" >> "$FAKE_DEV/writes.log"
+	[[ "$*" != *"of=$FAKE_DEV/dev/"* && "$*" != *"> $FAKE_DEV/dev/"* ]] || echo "$*" >> "$FAKE_DEV/writes.log"
 	run "$*"; rc=$?
-	if [ -n "${FAKE_BADWRITE:-}" ] && [[ "$*" == *"of=$FAKE_DEV/dev/$FAKE_BADWRITE"* ]]; then
+	if [ -n "${FAKE_BADWRITE:-}" ] && [[ "$*" == *"of=$FAKE_DEV/dev/$FAKE_BADWRITE"* || "$*" == *"> $FAKE_DEV/dev/$FAKE_BADWRITE"* ]]; then
 		printf 'corrupt!' | dd of="$FAKE_DEV/dev/$FAKE_BADWRITE" conv=notrunc 2> /dev/null
 	fi
 	mutate "$*"; exit $rc ;;
