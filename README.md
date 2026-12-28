@@ -180,7 +180,8 @@ that the cover is a plain magnetic one.
 | ![Omarchy with an on-screen keyboard](photos/03-omarchy-test-touch-keyboard.png) | ![Omarchy's website in Omarchy](photos/04-omarchy-test-browser.png) |
 
 **Happened**
-- **It works.** The 2017 graphics chip draws the full desktop, with no errors. Typing, the menu, switching
+- **It works.** The 2017 graphics chip draws the full desktop, with no faults (but see the
+  [harmless warnings](docs/results/07-gate.md) we first missed). Typing, the menu, switching
   desktops and video all work by touch, and feel smooth.
 - **Apps can't be closed by touch.** Omarchy expects a keyboard shortcut for that. It's the first
   thing to build.
@@ -203,3 +204,17 @@ side of the tablet. Getting the top pair to play is a separate experiment.
 and the first measurement was taken at the wrong point.
 
 **Decision: go.** Omarchy will replace Nura.
+
+## 2026-12-28: Sleep
+
+**Did.** Nothing on purpose. The tablet had already slept four times in Nura, once for almost four hours, so the
+logs had the answer.
+
+**Happened**
+- All four sleeps ended with a normal wake-up.
+- It spent 94% of its sleeping time in the processor's low-power state. We had worried it might never get there on the
+  LTE model, because the port turns the modem off.
+- The battery went from 69% to 63% in 3 hours 52 minutes: about 1.5% an hour, or two and a half days of
+  standby from full. That is one measurement, and it includes a few minutes awake.
+
+**Learned.** Look at what the logs already recorded before planning a long test.

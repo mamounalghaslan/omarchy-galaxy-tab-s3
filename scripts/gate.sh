@@ -16,10 +16,13 @@ stop) systemctl stop $UNIT; exit 0 ;;
 status) systemctl status $UNIT --no-pager | head -n 12; exit 0 ;;
 collect)
 	R=$2 O=$3; mkdir -p "$O"
-	dmesg > "$O/dmesg.txt"
+	# the whole start, not dmesg: warnings can push older lines out of the kernel's buffer
+	journalctl -k -b --no-pager -o short-monotonic > "$O/dmesg.txt"
 	journalctl -D "$R/var/log/journal" --no-pager -o short-monotonic > "$O/container.txt" 2>&1 || true
 	cp "$R/home/gate/hyprland.log" "$O/" 2> /dev/null || echo "no Hyprland log" >&2
-	grep -ciE 'gpu fault|hangcheck|offending task' "$O/dmesg.txt" | sed 's/^/GPU errors in the kernel log: /' || true
+	echo "GPU faults and hangs in the kernel log: $(grep -ciE 'gpu fault|hangcheck|offending task' "$O/dmesg.txt")"
+	echo "Kernel warnings since startup, by place:"
+	grep -oE '(WARNING|BUG): [^ ]+( at [^ ,]+)?' "$O/dmesg.txt" | sort | uniq -c || true
 	exit 0 ;;
 run | shot)
 	PID=$(pgrep -P "$(systemctl show -p MainPID --value $UNIT)" | head -n 1)
