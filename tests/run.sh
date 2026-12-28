@@ -203,6 +203,57 @@ t_support_package_has_no_recovery_done_or_rmtfs() {
 	file "$D/usr/lib/ladspa/gts3_speaker.so" | grep -q 'ARM aarch64' || fail "speaker plugin is not for ARM"
 }
 
+# the start and size of the tablet's real partitions (the same on every SM-T825)
+SPANS="a:1163264:8192000 b:9355264:409600 c:9764864:81920 d:9846784:51224543"
+SUP=$S/../packages/gts3-support
+table() { (gts3_segs=$1; . "$SUP/initcpio-hook"; gts3_table "$2" "$3"); }
+
+t_mapping_table_matches_tablet() {	# "dmsetup table" on the tablet, under Nura
+	local want='0 7141376 linear a 1050624
+7141376 409600 linear b 0
+7550976 81920 linear c 0
+7632896 51224504 linear d 0' got
+	got=$(table "$SPANS" $((1163264 + 1050624)) 58857400) || fail "exit $?"
+	[ "$got" = "$want" ] || fail "root: $got"
+	got=$(table "$SPANS" $((1163264 + 2048)) 1048576) || fail "exit $?"
+	[ "$got" = "0 1048576 linear a 2048" ] || fail "boot: $got"
+}
+t_mapping_refuses_gap_between_partitions() {
+	table "a:1163264:8192000 c:9764864:81920 d:9846784:51224543" 2213888 58857400 > /dev/null; [ $? = 1 ] || fail "mapped across a gap"
+	table "$SPANS" 2213888 58857500 > /dev/null; [ $? = 1 ] || fail "mapped past the last partition"
+	table "$SPANS" 1000 2000 > /dev/null; [ $? = 1 ] || fail "mapped before the first partition"
+}
+
+mkboot_setup() {	# a /boot with a working set, and a stand-in mkinitcpio that "builds" the names in $LIST
+	D=$(mktemp -d); trap 'rm -rf "$D"' EXIT
+	mkdir -p "$D"/{bin,kernel,boot/gts3/omarchy}
+	echo old | tee "$D"/boot/gts3/omarchy/{vmlinuz,initramfs,gts3.dtb} > /dev/null
+	echo new | tee "$D"/kernel/{vmlinuz,msm8996-samsung-gts3llte.dtb} > /dev/null; echo 7.3.1 > "$D/kernel/version"
+	LIST='hooks/gts3 usr/bin/dmsetup usr/bin/losetup usr/lib/modules/7.3.1/kernel/msm.ko usr/lib/modules/7.3.1/kernel/panel-samsung-ams968hh01.ko'
+	printf '#!/bin/bash\nwhile [ "$1" != -g ]; do shift; done; tr " " "\\n" <<< "$LIST" > "$2"; exit ${MKINITCPIO_EXIT:-0}\n' > "$D/bin/mkinitcpio"
+	printf '#!/bin/bash\ncat "${@: -1}"\n' > "$D/bin/lsinitcpio"
+	chmod +x "$D"/bin/*
+}
+mkboot() { LIST=$LIST PATH=$D/bin:$PATH GTS3_KERNEL=$D/kernel GTS3_BOOT=$D/boot bash "$SUP/gts3-mkboot" > "$D/log" 2>&1; }
+mkboot_refused() {
+	mkboot && fail "accepted it"
+	grep -q "$1" "$D/log" || fail "reason not named: $(cat "$D/log")"
+	[ "$(cat "$D"/boot/gts3/omarchy/* | sort -u)" = old ] || fail "the working files changed"
+	[ "$(ls "$D/boot/gts3")" = omarchy ] || fail "left behind: $(ls "$D/boot/gts3" | xargs)"
+}
+t_mkboot_keeps_old_image_when_new_lacks_hook() { mkboot_setup; LIST=${LIST/hooks\/gts3/}; mkboot_refused hooks/gts3; }
+t_mkboot_keeps_old_image_when_new_lacks_msm() { mkboot_setup; LIST=${LIST/msm.ko/x.ko}; mkboot_refused msm.ko; }
+t_mkboot_keeps_old_image_when_mkinitcpio_fails() { mkboot_setup; export MKINITCPIO_EXIT=1; mkboot_refused mkinitcpio; }
+t_mkboot_replaces_and_keeps_previous() {
+	mkboot_setup; mkboot || fail "exit $?: $(cat "$D/log")"
+	[ "$(cat "$D/boot/gts3/omarchy/vmlinuz" "$D/boot/gts3/omarchy/gts3.dtb" | sort -u)" = new ] || fail "kernel not replaced"
+	grep -q hooks/gts3 "$D/boot/gts3/omarchy/initramfs" || fail "startup image not replaced"
+	[ "$(cat "$D"/boot/gts3/omarchy-previous/* | sort -u)" = old ] || fail "previous files not kept"
+	mkboot || fail "second run"
+	grep -q hooks/gts3 "$D/boot/gts3/omarchy-previous/initramfs" || fail "previous not updated"
+	[ "$(ls "$D/boot/gts3" | xargs)" = "omarchy omarchy-previous" ] || fail "left behind: $(ls "$D/boot/gts3" | xargs)"
+}
+
 pass=0 bad=0
 for t in $(declare -F | awk '{print $3}' | grep '^t_'); do
 	[ -z "${1:-}" ] || [ "$t" = "t_$1" ] || continue

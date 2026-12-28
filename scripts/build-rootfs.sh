@@ -49,7 +49,7 @@ echo "$(wc -l <<< "$list") packages"
 # a private /dev with the harmless nodes only: package scripts must not reach the PC's devices
 mount -t tmpfs -o mode=755 tmpfs "$R/dev"
 for n in null zero full random urandom tty; do touch "$R/dev/$n"; mount --bind "/dev/$n" "$R/dev/$n"; done
-ln -s /proc/self/fd "$R/dev/fd"; mkdir "$R/dev/shm"
+ln -s /proc/self/fd "$R/dev/fd"; ln -s fd/0 "$R/dev/stdin"; ln -s fd/1 "$R/dev/stdout"; ln -s fd/2 "$R/dev/stderr"; mkdir "$R/dev/shm"
 mount -t proc proc "$R/proc"
 "${P[@]}" -S --noprogressbar $PACKAGES
 

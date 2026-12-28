@@ -1,0 +1,79 @@
+#!/usr/bin/ash
+# Finds the Linux partitions of the Galaxy Tab S3 at startup, and mounts the system.
+# The mapping is the mainline port's (20-gts3-dualboot.sh, github.com/wh1ter0z3/gts3lwifi-mainline, MIT):
+# a partition table at the start of Samsung's "system" partition spans system, cache, hidden and userdata.
+# Each Linux partition becomes a device-mapper device on top of those four, and of nothing else.
+
+# the device-mapper table for <first eMMC sector> <sectors>, over $gts3_segs ("<device>:<start>:<size> ...")
+gts3_table() {
+	local at=$1 left=$2 cur=0 g d r start end n
+	for g in $gts3_segs; do
+		d=${g%%:*} r=${g#*:}
+		start=${r%%:*} end=$((${r%%:*} + ${r#*:}))
+		[ "$left" -gt 0 ] || break
+		[ "$at" -lt "$end" ] || continue
+		[ "$at" -ge "$start" ] || return 1
+		n=$((end - at))
+		[ "$n" -le "$left" ] || n=$left
+		echo "$cur $n linear $d $((at - start))"
+		cur=$((cur + n)) at=$((at + n)) left=$((left - n))
+	done
+	[ "$left" = 0 ]
+}
+
+# an eMMC partition by its name
+gts3_part() {
+	local u
+	for u in /sys/class/block/mmcblk*/uevent; do
+		grep -qx "PARTNAME=$1" "$u" && { echo "/dev/$(sed -n 's/^DEVNAME=//p' "$u")"; return 0; }
+	done
+	return 1
+}
+
+gts3_map() {
+	local i n d s p base emmc loop name t
+	i=0
+	until gts3_part userdata > /dev/null; do
+		i=$((i + 1)); [ $i -lt 100 ] || { err "gts3: the internal storage did not appear"; return 1; }
+		sleep 0.1
+	done
+	gts3_segs=
+	for n in system cache hidden userdata; do
+		d=$(gts3_part $n) || { err "gts3: no $n partition"; return 1; }
+		s=/sys/class/block/${d#/dev/}
+		gts3_segs="$gts3_segs $d:$(cat "$s/start"):$(cat "$s/size")"
+	done
+	d=$(gts3_part system)
+	[ "$(dd if="$d" bs=8 skip=64 count=1 2> /dev/null)" = "EFI PART" ] || { err "gts3: no partition table in $d"; return 1; }
+	base=$(cat "/sys/class/block/${d#/dev/}/start")
+	emmc=${d%p*}
+	# read-only and only for a moment, so that the kernel reads that table for us
+	loop=$(losetup --show -r -P -f -o $((base * 512)) "$emmc") || { err "gts3: losetup failed"; return 1; }
+	i=0
+	until grep -qsx PARTNAME=nura /sys/class/block/"${loop#/dev/}"p*/uevent; do
+		i=$((i + 1)); [ $i -lt 50 ] || { losetup -d "$loop"; err "gts3: no Linux partitions in $d"; return 1; }
+		sleep 0.1
+	done
+	for p in /sys/class/block/"${loop#/dev/}"p*; do
+		name=$(sed -n 's/^PARTNAME=//p' "$p/uevent")
+		t=$(gts3_table $((base + $(cat "$p/start"))) "$(cat "$p/size")") &&
+			printf '%s\n' "$t" | dmsetup create "gts3-$name" || err "gts3: could not map $name"
+	done
+	losetup -d "$loop"
+	udevadm settle
+	[ -b /dev/mapper/gts3-nura ]
+}
+
+run_hook() {
+	gts3_map || err "gts3: hold Power and Volume Down to restart, then Volume Down for the boot menu"
+}
+
+# gts3.rootdir=/folder starts the system in that folder of the root partition, instead of the partition
+run_latehook() {
+	local dir
+	dir=$(getarg gts3.rootdir)
+	[ -n "$dir" ] || return 0
+	[ -x "/sysroot$dir/usr/lib/systemd/systemd" ] || { err "gts3: no system in $dir"; return 1; }
+	mkdir -p /run/nura
+	mount --move /sysroot /run/nura && mount --bind "/run/nura$dir" /sysroot
+}

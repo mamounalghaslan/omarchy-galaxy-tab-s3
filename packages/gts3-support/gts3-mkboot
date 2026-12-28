@@ -1,0 +1,32 @@
+#!/bin/bash
+# Builds Omarchy's startup files for the Galaxy Tab S3 and puts them in /boot/gts3/omarchy, but only if they
+# have what the tablet needs to start. The files they replace stay in /boot/gts3/omarchy-previous.
+# Any failure leaves /boot as it was. Runs by itself after updates (see gts3-boot.hook).
+set -euo pipefail
+K=${GTS3_KERNEL:-/usr/lib/gts3/kernel}
+die() { echo "gts3-mkboot: $*. /boot was not changed." >&2; exit 1; }
+[ -n "${GTS3_BOOT:-}" ] || mountpoint -q /boot || die "/boot is not mounted"
+B=${GTS3_BOOT:-/boot}/gts3
+
+W=$(mktemp -d /var/tmp/gts3-mkboot.XXXXXX); trap 'rm -rf "$W" "$B/omarchy.new"' EXIT
+mkdir "$W/new"; chmod 755 "$W/new"
+cp "$K/vmlinuz" "$W/new/vmlinuz" && cp "$K/msm8996-samsung-gts3llte.dtb" "$W/new/gts3.dtb" || die "no kernel in $K"
+mkinitcpio -k "$(cat "$K/version")" -g "$W/new/initramfs" || die "mkinitcpio failed"
+lsinitcpio "$W/new/initramfs" > "$W/list" || die "the new startup image cannot be read"
+for f in hooks/gts3 bin/dmsetup bin/losetup /msm.ko /panel-samsung-ams968hh01.ko; do
+	grep -qF -- "$f" "$W/list" || die "the new startup image lacks ${f#/}"
+done
+
+mkdir -p "$B"
+need=$(du -sk "$W/new" | cut -f1) free=$(df -Pk "$B" | awk 'NR==2 {print $4}')
+[ "$free" -gt $((need + 4096)) ] || die "/boot has $((free / 1024)) MB free, this needs $((need / 1024 + 4))"
+rm -rf "$B/omarchy.new"
+cp -r "$W/new" "$B/omarchy.new"; sync -f "$B"
+if [ -d "$B/omarchy" ]; then
+	mv --exchange -T "$B/omarchy.new" "$B/omarchy"; sync -f "$B"
+	rm -rf "$B/omarchy-previous"; mv -T "$B/omarchy.new" "$B/omarchy-previous"
+else
+	mv -T "$B/omarchy.new" "$B/omarchy"
+fi
+sync -f "$B"
+echo "gts3-mkboot: /boot/gts3/omarchy is ready"

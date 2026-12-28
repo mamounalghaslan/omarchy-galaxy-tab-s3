@@ -1,0 +1,14 @@
+[Trigger]
+Type = Path
+Operation = Install
+Operation = Upgrade
+Target = usr/lib/gts3/kernel/vmlinuz
+Target = usr/lib/initcpio/*
+Target = etc/mkinitcpio.conf.d/zz-gts3.conf
+Target = usr/lib/systemd/systemd-udevd
+
+[Action]
+Description = Building the tablet's startup files...
+When = PostTransaction
+Depends = mkinitcpio
+Exec = /usr/bin/gts3-mkboot

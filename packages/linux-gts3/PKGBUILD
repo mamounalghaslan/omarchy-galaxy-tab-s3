@@ -30,4 +30,5 @@ package() {
 	rm -f "$pkgdir/usr/lib/modules/$pkgver/build"
 	find "$pkgdir" -type d -exec chmod 755 {} + -o -type f -exec chmod 644 {} +
 	install -Dm644 vmlinuz msm8996-samsung-gts3llte.dtb -t "$pkgdir/usr/lib/gts3/kernel"
+	echo $pkgver > "$pkgdir/usr/lib/gts3/kernel/version"
 }

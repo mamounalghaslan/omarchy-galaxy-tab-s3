@@ -1,0 +1,11 @@
+#!/bin/bash
+
+build() {
+	map add_binary dmsetup losetup
+	map add_udev_rule 10-dm.rules 13-dm-disk.rules 95-dm-notify.rules
+	add_runscript
+}
+
+help() {
+	echo "Maps the Linux partitions of the Samsung Galaxy Tab S3 at startup."
+}

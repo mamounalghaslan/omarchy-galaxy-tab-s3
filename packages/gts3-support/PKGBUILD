@@ -1,5 +1,6 @@
 # What Omarchy needs to run on a Galaxy Tab S3 (SM-T825). Most of it is the work of the mainline port,
 # github.com/wh1ter0z3/gts3lwifi-mainline, taken from one fixed commit and checked by checksum.
+# Our own files are SKIP: they come with this recipe.
 # Left out on purpose: gts3-recovery-done (writes the misc partition) and everything that needs rmtfs
 # (writes the modem's calibration partitions).
 pkgname=gts3-support
@@ -10,9 +11,10 @@ arch=(aarch64)
 url=https://github.com/mamounalghaslan/omarchy-galaxy-tab-s3
 license=(MIT)
 depends=(linux-gts3 bluez-utils iio-sensor-proxy linux-firmware-atheros linux-firmware-qcom
-	networkmanager pipewire wireplumber alsa-ucm-conf squeekboard libbsd)
+	mkinitcpio device-mapper networkmanager pipewire wireplumber alsa-ucm-conf squeekboard libbsd)
 makedepends=(ladspa)
 options=(!debug)
+backup=(etc/mkinitcpio.conf.d/zz-gts3.conf)
 _port=https://raw.githubusercontent.com/wh1ter0z3/gts3lwifi-mainline/2f7425911323c3261133bed6aeacfe368ff5f83a/pmaports/device-samsung-gts3lwifi
 _files=(51-gts3lwifi-audio.conf 52-gts3-speaker.conf 60-gts3-wifi-powersave.conf 61-gts3-accel.rules
 	61-gts3-keys.hwdb 61-gts3-keys.rules 90-gts3-bdaddr.rules gts3-battery-scale
@@ -22,7 +24,7 @@ _files=(51-gts3lwifi-audio.conf 52-gts3-speaker.conf 60-gts3-wifi-powersave.conf
 	gts3-speaker-tables.h gts3-touch-resume gts3-touch-resume.service ucm2-gts3lwifi.conf
 	ucm2-gts3lwifi-HiFi.conf)
 source=("${_files[@]/#/$_port/}"
-	53-speaker-mono.conf)
+	53-speaker-mono.conf initcpio-hook initcpio-install zz-gts3.conf gts3-mkboot gts3-boot.hook)
 sha256sums=(
 	9784e397b28ea8fa7870bd13331418886f3075f3f4b6bfb6a8bd2ad626c6e2d4
 	f4f0e7c6cae7be088a75440e49ac495dc127c7e94722fec309e0bf5abb633392
@@ -49,7 +51,12 @@ sha256sums=(
 	6bac03684049451e967cf057baa3adb50ada63d08d9383436a3d5f5781342099
 	d9118a8e57f4939cda1ea557c157288c3676c8edc9f0e0a4792bf680eb7708d3
 	4bc506a2d4eb0df2081ad1782cf545e70bcd2b56f7deee9feb775a0d8b056768
-	c2352e3576d5d8758a141ba1509c71fb8e20d55da3774795e4bd6c0c3bde2192)
+	SKIP
+	SKIP
+	SKIP
+	SKIP
+	SKIP
+	SKIP)
 
 prepare() {
 	# efs holds the tablet's identity: "ro" alone may still replay its journal, which writes to it
@@ -82,4 +89,14 @@ package() {
 	install -Dm644 ucm2-gts3lwifi-HiFi.conf "$pkgdir/usr/share/alsa/ucm2/Samsung/gts3lwifi/HiFi.conf"
 	install -d "$pkgdir/usr/share/alsa/ucm2/conf.d/apq8096"
 	ln -s ../../Samsung/gts3lwifi/gts3lwifi.conf "$pkgdir/usr/share/alsa/ucm2/conf.d/apq8096/Galaxy Tab S3.conf"
+
+	install -Dm644 initcpio-hook "$pkgdir/usr/lib/initcpio/hooks/gts3"
+	install -Dm644 initcpio-install "$pkgdir/usr/lib/initcpio/install/gts3"
+	install -Dm644 zz-gts3.conf -t "$pkgdir/etc/mkinitcpio.conf.d"
+	install -Dm755 gts3-mkboot -t "$pkgdir/usr/bin"
+	install -Dm644 gts3-boot.hook "$pkgdir/usr/share/libalpm/hooks/95-gts3-boot.hook"
+	# gts3-mkboot is the only thing that builds startup images
+	install -d "$pkgdir/etc/pacman.d/hooks"
+	ln -s /dev/null "$pkgdir/etc/pacman.d/hooks/90-mkinitcpio-install.hook"
+	ln -s /dev/null "$pkgdir/etc/pacman.d/hooks/60-mkinitcpio-remove.hook"
 }
