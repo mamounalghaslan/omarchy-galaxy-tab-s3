@@ -37,7 +37,7 @@ echo '/dev/mapper/gts3-gts3_boot /boot ext2 nodev,nosuid,noexec 0 0' > "$R/etc/f
 ln -sf ../run/systemd/resolve/stub-resolv.conf "$R/etc/resolv.conf"
 # its default is to refuse everything that comes in; gts3-firewall.service adds the exceptions on the first start
 grep -q '^DEFAULT_INPUT_POLICY="DROP"' "$R/etc/default/ufw"
-sed -i 's/^ENABLED=.*/ENABLED=yes/' "$R/etc/ufw/ufw.conf"
+"$REPO/scripts/firewall-files.sh" "$R/etc"
 in_root systemctl enable NetworkManager bluetooth systemd-resolved systemd-timesyncd systemd-oomd power-profiles-daemon \
 	ufw sshd greetd avahi-daemon 2>&1 | grep -v '^Created symlink' || true
 in_root systemctl mask NetworkManager-wait-online.service systemd-networkd-wait-online.service 2> /dev/null

@@ -505,6 +505,24 @@ t_install_writes_and_sets_the_boot_menu() {
 	[ "$(hash_of "$TAB_DEV/efs")" = "$efs" ] || fail "efs was touched"
 }
 
+t_firewall_files_fit_the_kernel() {	# this kernel can neither log blocked traffic nor match IPv6 routing headers
+	setup; local e=$D/etc/ufw n; mkdir -p "$e"
+	printf 'ENABLED=no\nLOGLEVEL=low\n' > "$e/ufw.conf"
+	for n in user user6; do printf '%s\n' '*filter' '### RULES ###' '-A keep -j ACCEPT' '### END RULES ###' '### LOGGING ###' '-A x -j LOG --log-prefix "[UFW BLOCK] "' '-I x -j RETURN' '### END LOGGING ###' COMMIT > "$e/$n.rules"; done
+	printf '%s\n' '# drop packets with RH0 headers' '-A ufw6-before-input -m rt --rt-type 0 -j DROP' '-A ufw6-before-input -p icmpv6 -m hl --hl-eq 255 -j ACCEPT' COMMIT > "$e/before6.rules"
+	bash "$S/firewall-files.sh" "$D/etc" || fail "exit $?"; bash "$S/firewall-files.sh" "$D/etc" || fail "second run: exit $?"
+	[ "$(cat "$e/ufw.conf")" = $'ENABLED=yes\nLOGLEVEL=off' ] || fail "$(cat "$e/ufw.conf")"
+	for n in user user6; do
+		[ "$(cat "$e/$n.rules")" = $'*filter\n### RULES ###\n-A keep -j ACCEPT\n### END RULES ###\n### LOGGING ###\n### END LOGGING ###\nCOMMIT' ] || fail "$n: $(cat "$e/$n.rules")"
+	done
+	! grep -q -- '-m rt ' "$e/before6.rules" && grep -q -- '--hl-eq 255' "$e/before6.rules" && grep -q COMMIT "$e/before6.rules" || fail "before6: $(cat "$e/before6.rules")"
+	rm "$e/before6.rules"; bash "$S/firewall-files.sh" "$D/etc" 2> /dev/null && fail "accepted a missing file"; true
+}
+t_firewall_exceptions_come_after_the_firewall() {	# ufw can only add a rule to chains it has already made
+	local u=$S/../packages/gts3-support/gts3-firewall.service
+	grep -q '^After=.*ufw.service' "$u" && ! grep -q '^Before=.*ufw.service' "$u" || fail "$(grep -E '^(After|Before)=' "$u")"
+}
+
 pass=0 bad=0
 for t in $(declare -F | awk '{print $3}' | grep '^t_'); do
 	[ -z "${1:-}" ] || [ "$t" = "t_$1" ] || continue

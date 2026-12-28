@@ -13,7 +13,7 @@ NAME=omarchy-trial
 die() { echo "error: $*" >&2; exit 1; }
 tab() { "$SSH" "sudo sh -euc '$1'"; }	# no single quotes in $1
 
-tab 'grep -qz samsung,gts3llte /proc/device-tree/compatible; [ "$(findmnt -n -o SOURCE /)" = /dev/mapper/gts3-nura ]; [ ! -d /run/nura ]' ||
+tab 'tr "\0" "\n" < /proc/device-tree/compatible | grep -qx samsung,gts3llte; [ "$(findmnt -n -o SOURCE /)" = /dev/mapper/gts3-nura ]; [ ! -d /run/nura ]' ||
 	die "this is not an SM-T825 running Nura"
 
 case "${1:-}" in

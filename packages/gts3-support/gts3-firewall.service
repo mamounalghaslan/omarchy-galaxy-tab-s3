@@ -1,8 +1,9 @@
 [Unit]
 Description=Firewall rules for the tablet, once
 ConditionPathExists=!/var/lib/gts3/firewall-rules
-Before=ufw.service
-After=local-fs.target
+# ufw can only add a rule once it has made its own chains
+After=ufw.service
+Requires=ufw.service
 
 [Service]
 Type=oneshot
