@@ -4,8 +4,8 @@ An attempt to wipe a 2017 Android tablet, give it a current Linux kernel, and ru
 [Omarchy](https://omarchy.org) on it. This page is the journal: what was done, what happened and
 what we learned, in order, mistakes included.
 
-> **Status: Omarchy starts from the tablet's boot menu and works by touch, but isn't installed yet.** It runs from a
-> folder next to Nura, a ready-made Linux with kernel 7.3.1. Don't erase a tablet based on this page yet.
+> **Status: Omarchy is installed and works by touch, but the tablet hangs when it works hard for a few minutes.** It is
+> a problem in the kernel or the hardware, not in Omarchy, and it isn't solved. Don't erase a tablet you depend on.
 
 - **[guide.md](guide.md)**: the steps to follow. Each is marked as worked or only planned.
 - **[Hyprland test results](docs/results/07-gate.md)**: what worked and what the real install still needs.
@@ -242,3 +242,42 @@ boot menu. Nura is still there and still the default. [Full results](docs/result
 **Learned**
 - Test a fix from the state a new user will be in, not on the machine you have been repairing.
 - A rescue path is only worth something once it has been tried.
+
+## 2026-12-28: The freeze
+
+**Happened.** While the finished system was being copied to the laptop, the tablet froze. It still answered pings,
+and nothing else. We repeated the same load (all four cores busy) with more and more measuring:
+
+| Settings | Result |
+|---|---|
+| Normal, first time | Froze within a minute |
+| Normal | Restarted by itself after about 2 minutes of load |
+| Top speed limited to 1.4 and 1.55 GHz | Core 2 stopped after about 1.5 minutes |
+| Deep idle state switched off | Core 2 stopped after about 5 minutes, then core 3 |
+| Normal, recording every core | Core 2 stopped after about 2 minutes |
+
+**What we know.** Core 2, one of the two fast ones, goes idle and never comes back: its timer stops, and it doesn't
+answer the other cores. The rest of the system then waits for it until everything hangs. The kernel gives no warning,
+because it believes the core has nothing to do. The battery voltage was steady.
+
+**What we don't know:** the cause. The port runs the processor at one fixed voltage, which
+[another owner measured in detail](https://github.com/wh1ter0z3/gts3lwifi-mainline/issues/37), but limiting the
+speed didn't help us, so that is not proven to be it.
+
+**Learned**
+- Light use hid this for two days. Put a system under real load before trusting it.
+- We were sure of the cause twice, and wrong twice. Recording what the cores were doing taught us more than two
+  rounds of guessing.
+
+## 2026-12-28: Installed
+
+**Decision.** The owner chose to install anyway: Nura has the same kernel and the same problem.
+
+**Happened**
+- The first two attempts to write the image stopped early. The recovery's own `dd` can't take large blocks through the
+  USB connection, and its `umount` also disconnects the partition underneath. Our tests hadn't imitated either.
+  [restore.sh](scripts/restore.sh) had the first problem too, and we would have found out when we needed it.
+- The third attempt wrote 5.3 GB in under nine minutes, read it back and found it identical.
+- The tablet now starts Omarchy by itself, in 22 seconds, with no failed services.
+
+**Not tested yet on the installed system:** an update, going back after a bad one, and a night on battery.
