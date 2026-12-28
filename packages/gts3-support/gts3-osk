@@ -1,0 +1,11 @@
+#!/bin/bash
+# Shows or hides the on-screen keyboard: gts3-osk toggle|show|hide
+set -eu
+B="busctl --user"; O="sm.puri.OSK0 /sm/puri/OSK0 sm.puri.OSK0"
+case "${1:-toggle}" in
+show) v=true ;;
+hide) v=false ;;
+toggle) [ "$($B get-property $O Visible)" = "b true" ] && v=false || v=true ;;
+*) echo "usage: gts3-osk toggle|show|hide" >&2; exit 2 ;;
+esac
+$B call $O SetVisible b $v

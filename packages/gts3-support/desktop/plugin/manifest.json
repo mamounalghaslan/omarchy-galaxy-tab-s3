@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "id": "gts3.touch",
+  "name": "Touch buttons",
+  "version": "1.0.0",
+  "author": "omarchy-galaxy-tab-s3",
+  "description": "On-screen keyboard, rotation lock and close window, for a tablet without keys",
+  "kinds": ["bar-widget"],
+  "entryPoints": { "barWidget": "BarWidget.qml" },
+  "barWidget": { "displayName": "Touch buttons", "description": "On-screen keyboard, rotation lock and close window", "category": "Tools", "allowMultiple": false, "defaultSection": "right" }
+}

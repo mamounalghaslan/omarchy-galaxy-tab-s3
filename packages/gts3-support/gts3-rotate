@@ -1,0 +1,43 @@
+#!/bin/bash
+# Turns the screen, the touch panel and the pen together, the way the tablet is held.
+#   gts3-rotate               follow the sensor (gts3-rotate.service)
+#   gts3-rotate toggle-lock   keep it as it is, or follow again
+#   gts3-rotate locked        succeeds when locked
+set -u
+S=${XDG_STATE_HOME:-$HOME/.local/state}/gts3
+HELD=$XDG_RUNTIME_DIR/gts3-held	# how it is held, also while locked
+mkdir -p "$S"
+
+apply() {
+	local t
+	case "$1" in
+	normal) t=0 ;; left-up) t=1 ;; bottom-up) t=2 ;; right-up) t=3 ;;
+	*) return 0 ;;	# lying flat
+	esac
+	echo "$1" > "$HELD"
+	[ ! -e "$S/rotation-locked" ] || return 0
+	echo $t > "$S/transform"	# for gts3.lua, when Hyprland reloads its settings
+	omarchy-hyprland-monitor-rotate $((t * 90))
+	hyprctl eval "hl.config({ input = { touchdevice = { transform = $t }, tablet = { transform = $t } } })" > /dev/null
+}
+
+case "${1:-follow}" in
+follow)
+	monitor-sensor --accel | while read -r line; do
+		case "$line" in
+		*"orientation changed: "*) apply "${line##*: }" ;;
+		*"(orientation: "*) line=${line#*orientation: }; apply "${line%%[,)]*}" ;;
+		esac
+	done
+	exit 1 ;;	# the sensor went away: the service starts this again
+apply) apply "$2" ;;
+toggle-lock)
+	if [ -e "$S/rotation-locked" ]; then
+		rm "$S/rotation-locked"
+		[ ! -s "$HELD" ] || apply "$(cat "$HELD")"
+	else
+		: > "$S/rotation-locked"
+	fi ;;
+locked) [ -e "$S/rotation-locked" ] ;;
+*) sed -n '2,5s/^# *//p' "$0" >&2; exit 2 ;;
+esac

@@ -319,6 +319,192 @@ t_pacman_conf_setting_restored_once() {
 	[ "$(stat -c %a "$D/pacman.conf")" = 644 ] || fail "mode"
 }
 
+# the finished system, built by scripts/build-rootfs.sh
+rootfs_list() {
+	local f=$S/../downloads/omarchy/rootfs.tar.zst
+	[ -f "$f" ] || fail "the system is not built"
+	[ "$f.list" -nt "$f" ] || tar --zstd --xattrs --xattrs-include='*' -tvvf "$f" > "$f.list" || fail "cannot read it"
+	LISTING=$f.list ROOTFS=$f
+}
+rootfs_cat() { tar --zstd -xOf "$ROOTFS" "$@"; }
+t_rootfs_has_tablet_packages_and_no_forbidden_ones() {
+	rootfs_list
+	local names p; names=$(grep -oP '\./var/lib/pacman/local/\K[^/]+(?=-[^-/]+-[^-/]+/desc$)' "$LISTING")
+	[ "$(wc -l <<< "$names")" -gt 500 ] || fail "only $(wc -l <<< "$names") packages"
+	for p in omarchy omarchy-settings hyprland quickshell squeekboard chromium foot neovim linux-gts3 gts3-support iio-sensor-proxy zram-generator pipewire-pulse; do
+		grep -qx "$p" <<< "$names" || fail "no $p"
+	done
+	! grep -xE 'linux|linux-aarch64|linux-omarchy.*|omarchy-boot.*|limine.*|rmtfs.*|fcitx5.*|snapper|docker.*' <<< "$names" || fail "forbidden"
+}
+t_rootfs_is_ready_to_start() {
+	rootfs_list; local f
+	for f in ./etc/systemd/{system/user.slice.d/zz,zram-generator.conf.d/95}-omarchy-low-memory.conf \
+		./boot/gts3/omarchy/{vmlinuz,initramfs,gts3.dtb} ./usr/lib/systemd/systemd ./etc/greetd/config.toml ./etc/fstab \
+		./etc/systemd/system/{display-manager.service,multi-user.target.wants/{NetworkManager,sshd,ufw}.service,bluetooth.target.wants/bluetooth.service}; do
+		grep -qF " $f" "$LISTING" || fail "no $f"
+	done
+	grep -A2 ' ./usr/bin/newuidmap$' "$LISTING" | grep -q security.capability || fail "newuidmap lost its file capability"
+	! grep -E ' \./(dev|proc|run|tmp)/.' "$LISTING" | head -3 | grep . || fail "leftovers"
+	f=$(rootfs_cat ./etc/pacman.conf); grep -q '^DisableSandboxFilesystem$' <<< "$f" || fail "pacman setting"
+	grep -q '^SigLevel *= *Required' <<< "$f" || fail "signature checks are off"
+	! rootfs_cat ./etc/shadow | awk -F: '$2 !~ /^[!*]/' | grep -q . || fail "an account has a password or needs none"
+}
+
+desk_setup() {	# stand-ins for what the desktop helpers call; each call is logged
+	D=$(mktemp -d); trap 'rm -rf "$D"' EXIT; mkdir -p "$D"/{bin,run,state,home}
+	local c; for c in systemctl hyprctl omarchy-hyprland-monitor-rotate busctl; do
+		printf '#!/bin/bash\necho "%s $*" >> "%s/log"\n[ "%s $1" != "busctl --user" ] || [ "$2" != get-property ] || echo "b ${VISIBLE:-false}"\n' $c "$D" $c > "$D/bin/$c"
+	done
+	chmod +x "$D"/bin/*; : > "$D/log"
+	export HOME=$D/home XDG_STATE_HOME=$D/state XDG_RUNTIME_DIR=$D/run GTS3_RESUMED=$D/resumed GTS3_UPTIME=$D/uptime GTS3_ONLINE=$D/online
+	echo "1000.50 900" > "$D/uptime"; echo 0 > "$D/online"
+	# time passes: $NAPS steps in the idle loop, and then somebody touches the tablet
+	cat > "$D/bin/sleep" <<-'F'
+		#!/bin/bash
+		D=$(dirname "$(dirname "$0")"); echo x >> "$D/naps"; n=$(wc -l < "$D/naps")
+		[ "$n" != "${UNPLUG_AT:-}" ] || echo 0 > "$D/online"
+		[ "$n" -lt "${NAPS:-1}" ] || rm -f "$D/run/gts3-idle"
+	F
+	chmod +x "$D/bin/sleep"
+}
+desk() { local p=$1; shift; PATH=$D/bin:$PATH bash "$SUP/$p" "$@" > "$D/out" 2>&1; }
+did() { grep -q "$1" "$D/log"; }
+
+t_power_key_sleeps_but_not_right_after_waking() {
+	desk_setup; desk gts3-power key; did 'systemctl suspend' || fail "did not sleep"
+	: > "$D/log"; echo 998.10 > "$D/resumed"; desk gts3-power key; ! did suspend || fail "the press that woke it put it back to sleep"
+	echo 990.10 > "$D/resumed"; desk gts3-power key; did suspend || fail "ignored a later press"
+}
+t_power_key_only_wakes_a_dark_screen() {
+	desk_setup; desk gts3-power screen-off; did 'dpms' || fail "screen not switched off: $(cat "$D/log")"
+	: > "$D/log"; desk gts3-power key; ! did suspend || fail "slept instead of waking the screen"
+	desk gts3-power screen-on; echo "1001.0 900" > "$D/uptime"; : > "$D/log"
+	desk gts3-power key; ! did suspend || fail "the press that lit the screen also put it to sleep"
+	echo "1010.0 900" > "$D/uptime"; desk gts3-power key; did suspend || fail "ignored a later press"
+}
+t_idle_sleep_only_on_battery_and_unless_told_to_stay_awake() {
+	desk_setup; desk gts3-power idle; did suspend || fail "did not sleep on battery"
+	: > "$D/log"; echo 1 > "$D/online"; desk gts3-power idle; ! did suspend || fail "slept on the charger"
+	echo 0 > "$D/online"; mkdir -p "$D/home/.local/state/omarchy/indicators"; : > "$D/home/.local/state/omarchy/indicators/stay-awake"
+	desk gts3-power idle; desk gts3-power screen-off; [ ! -s "$D/log" ] || fail "ignored Stay Awake: $(cat "$D/log")"
+}
+t_idle_sleeps_later_when_unplugged_or_woken_by_accident() {
+	desk_setup; echo 1 > "$D/online"; UNPLUG_AT=3 NAPS=5 desk gts3-power idle
+	did suspend || fail "unplugged after the idle time, and it never slept"
+	desk_setup; NAPS=80 desk gts3-power idle
+	[ "$(grep -c suspend "$D/log")" -gt 1 ] || fail "woken without a touch, and it stayed awake"
+	desk_setup; NAPS=80 desk gts3-power idle; grep -A1 suspend "$D/log" | grep -q 'dpms.*on' || fail "woke up with a dark screen"
+}
+t_rotation_turns_screen_and_touch_together() {
+	desk_setup; desk gts3-rotate apply left-up || fail "exit $?: $(cat "$D/out")"
+	did 'omarchy-hyprland-monitor-rotate 90' || fail "screen: $(cat "$D/log")"
+	did 'hyprctl eval.*touchdevice.*transform = 1' || fail "touch: $(cat "$D/log")"
+	did 'tablet.*transform = 1' || fail "pen: $(cat "$D/log")"
+	[ "$(cat "$D/state/gts3/transform")" = 1 ] || fail "not remembered for a reload"
+	: > "$D/log"; desk gts3-rotate apply undefined; [ ! -s "$D/log" ] || fail "lying flat turned the screen"
+}
+t_rotation_lock_holds_and_catches_up() {
+	desk_setup; desk gts3-rotate toggle-lock; : > "$D/log"
+	desk gts3-rotate apply bottom-up; ! did rotate || fail "turned while locked"
+	desk gts3-rotate toggle-lock; did 'rotate 180' || fail "did not catch up after unlocking"
+}
+t_keyboard_button_toggles() {
+	desk_setup; VISIBLE=false desk gts3-osk toggle; did 'SetVisible b true' || fail "$(cat "$D/log")"
+	: > "$D/log"; VISIBLE=true desk gts3-osk toggle; did 'SetVisible b false' || fail "$(cat "$D/log")"
+}
+
+t_user_setup_is_complete_and_repeatable() {
+	D=$(mktemp -d); trap 'rm -rf "$D"' EXIT; export HOME=$D GTS3_SHARE=$SUP/desktop
+	local O=$S/../downloads/omarchy-defaults	# Omarchy's own starting files, see below
+	[ -d "$O" ] || { mkdir -p "$O.part" && bsdtar -xf "$S"/../downloads/pkgcache/omarchy-settings-4*.pkg.tar.zst -C "$O.part" etc/skel/.config && mv "$O.part" "$O"; } || fail "no omarchy-settings package"
+	cp -r "$O/etc/skel/.config" "$D/"
+	bash "$SUP/gts3-setup-user" || fail "exit $?"; find "$D" -type f -exec sha256sum {} + | sort > "$D.1"
+	bash "$SUP/gts3-setup-user" || fail "second run: exit $?"; find "$D" -type f -exec sha256sum {} + | sort > "$D.2"
+	cmp -s "$D.1" "$D.2" || fail "a second run changed something"; rm "$D.1" "$D.2"
+	local j=$D/.config/omarchy/shell.json m=$D/.config/omarchy/extensions/omarchy-menu.jsonc
+	[ "$(jq -c '[.idle.screensaver, .idle.lock]' "$j")" = '[0,0]' ] || fail "it would still lock"
+	[ "$(jq -r '.bar.layout.right[-1].id' "$j")" = gts3.touch ] || fail "buttons not on the bar"
+	[ "$(jq '.bar.layout.right | length' "$j")" -gt 3 ] || fail "lost Omarchy's own widgets"
+	jq -e '.plugins | any(.id == "gts3.touch")' "$j" > /dev/null || fail "plugin not enabled"
+	for i in system.lock system.logout system.screensaver; do	# each ends where nothing can be typed
+		[ "$(sed 's|^ *//.*||' "$m" | jq -r --arg i $i '.[$i].when')" = false ] || fail "$i still in the menu"
+	done
+	[ "$(grep -c 'gts3/hyprland.lua' "$D/.config/hypr/hyprland.lua")" = 1 ] || fail "Hyprland settings not loaded once"
+	[ -f "$D/.config/omarchy/plugins/gts3.touch/BarWidget.qml" ] || fail "no plugin"
+	[ -x "$D/.config/omarchy/hooks/pre-refresh-pacman.d/gts3" ] || fail "no pacman hook"
+}
+
+entry_setup() {	# a boot menu like the tablet's
+	D=$(mktemp -d); trap 'rm -rf "$D"' EXIT; M=$D/extlinux.conf
+	printf '# Galaxy Tab S3 (Nura only).\ndefault nura\n\nlabel nura\n\tlinux /vmlinuz\n\tappend console=tty0 a=b  c\n\nlabel orangefox\n\tlinux /gts3/android/Image.gz\n' > "$M"
+	cp "$M" "$D/before"
+}
+entry() { bash "$S/boot-entry.sh" "$M" "$@" > "$D/log" 2>&1; }
+t_boot_entry_leaves_the_rest_and_the_default_alone() {
+	entry_setup; entry add omarchy-trial /gts3/omarchy "root=/dev/mapper/gts3-nura rw" || fail "exit $?: $(cat "$D/log")"
+	[ "$(head -c "$(stat -c %s "$D/before")" "$M" | sha256sum)" = "$(sha256sum < "$D/before")" ] || fail "changed what was there"
+	[ "$(grep -c '^default ' "$M")" = 1 ] && grep -qx 'default nura' "$M" || fail "default"
+	grep -A4 '^label omarchy-trial$' "$M" | grep -qP '^\tinitrd /gts3/omarchy/initramfs$' || fail "$(cat "$M")"
+	entry add omarchy-trial /gts3/omarchy "root=/dev/mapper/gts3-nura rw" || fail "second time"
+	[ "$(grep -c '^label omarchy-trial$' "$M")" = 1 ] || fail "added twice"
+}
+t_boot_entry_removed_exactly() {
+	entry_setup; entry add omarchy-trial /gts3/omarchy x; entry remove omarchy-trial || fail "exit $?"
+	cmp "$M" "$D/before" || fail "not as before"
+	entry remove nura; [ $? = 1 ] || fail "removed the default"; cmp "$M" "$D/before" || fail "changed"
+}
+t_boot_entry_default_must_exist() {
+	entry_setup; entry default omarchy; [ $? = 1 ] || fail "accepted"; cmp "$M" "$D/before" || fail "changed"
+	entry default orangefox || fail "exit $?"; grep -qx 'default orangefox' "$M" || fail "not set"
+	[ "$(diff "$D/before" "$M" | grep -c '^[<>]')" = 2 ] || fail "changed more"
+}
+
+install_setup() {	# the tablet in OrangeFox, with its loop device on the Linux partition, and a small image
+	setup boot efs
+	export TAB_GTS3=$TAB_DEV/gts3 TAB_MOUNTS=$D/mounts TAB_BOOT=$D/bootfs
+	mkdir -p "$TAB_GTS3" "$TAB_SYS/loop3/loop" "$TAB_BOOT/extlinux" "$TAB_BOOT/gts3/omarchy"; : > "$TAB_MOUNTS"
+	head -c 9000000 /dev/urandom > "$TAB_DEV/loop3"; ln -s "$TAB_DEV/loop3" "$TAB_GTS3/nura"
+	echo 58857400 > "$TAB_SYS/loop3/size"; echo 1133510656 > "$TAB_SYS/loop3/loop/offset"; echo "$TAB_DEV/mmcblk0" > "$TAB_SYS/loop3/loop/backing_file"
+	printf 'default nura\n\nlabel nura\n\tlinux /vmlinuz\n\nlabel orangefox\n\tlinux /x\n\nlabel omarchy-trial\n\tlinux /y\n' > "$TAB_BOOT/extlinux/extlinux.conf"
+	mkdir -p "$O/boot"; head -c 8388608 /dev/urandom > "$O/omarchy.btrfs"
+	for n in vmlinuz initramfs gts3.dtb; do echo "new $n" > "$O/boot/$n"; done
+	(cd "$O" && sha256sum omarchy.btrfs boot/* > SHA256SUMS)
+}
+install_it() { bash "$S/install.sh" "$O" "$@" > "$D/log" 2>&1; }
+refused() {	# <exit code> <reason>
+	[ "$1" != 0 ] || fail "went ahead"; no_writes; grep -q "$2" "$D/log" || fail "wrong reason: $(cat "$D/log")"
+ grep -qx 'default nura' "$TAB_BOOT/extlinux/extlinux.conf" || fail "changed the boot menu"
+}
+t_install_refuses_wrong_model() { install_setup; FAKE_MODEL=gts3lwifi install_it --yes-erase-nura; refused $? "not an SM-T825"; }
+t_install_refuses_target_not_named_nura() {
+	install_setup; rm "$TAB_GTS3/nura"; install_it --yes-erase-nura; refused $? "no Linux partition"
+	install_setup; ln -sfn "$TAB_DEV/efs" "$TAB_GTS3/nura"; install_it --yes-erase-nura; refused $? "no Linux partition"
+}
+t_install_refuses_wrong_size() {
+	install_setup; echo 58857399 > "$TAB_SYS/loop3/size"; install_it --yes-erase-nura; refused $? "wrong size"
+	install_setup; echo 0 > "$TAB_SYS/loop3/loop/offset"; install_it --yes-erase-nura; refused $? "wrong place"
+}
+t_install_refuses_without_typed_yes() { install_setup; install_it; refused $? "erases Nura"; install_it --yes; refused $? "erases Nura"; }
+t_install_refuses_damaged_image_or_mounted_target() {
+	install_setup; echo x >> "$O/omarchy.btrfs"; install_it --yes-erase-nura; refused $? damaged
+	install_setup; echo "$TAB_DEV/loop3 /nura ext4 rw 0 0" > "$TAB_MOUNTS"; install_it --yes-erase-nura; refused $? "is mounted"
+}
+t_install_fails_when_readback_differs() {
+	install_setup; FAKE_BADWRITE=loop3 install_it --yes-erase-nura && fail "reported success"
+	grep -q 'does not match' "$D/log" || fail "reason: $(cat "$D/log")"
+	grep -qx 'default nura' "$TAB_BOOT/extlinux/extlinux.conf" || fail "made a bad system the default"
+}
+t_install_writes_and_sets_the_boot_menu() {
+	install_setup; local efs; efs=$(hash_of "$TAB_DEV/efs"); install_it --yes-erase-nura || fail "exit $?: $(cat "$D/log")"
+	[ "$(head -c 8388608 "$TAB_DEV/loop3" | sha256sum)" = "$(sha256sum < "$O/omarchy.btrfs")" ] || fail "differs"
+	local m; m=$(cat "$TAB_BOOT/extlinux/extlinux.conf")
+	[ "$(grep -E '^(default|label)' <<< "$m" | xargs)" = "default omarchy label orangefox label omarchy label omarchy-undo" ] || fail "$m"
+	grep -A4 '^label omarchy$' <<< "$m" | grep -q 'rootflags=subvol=@,' || fail "root folder"
+	grep -A4 '^label omarchy-undo$' <<< "$m" | grep -q 'subvol=@undo,' || fail "undo folder"
+	[ "$(cat "$TAB_BOOT/gts3/omarchy/vmlinuz")" = "new vmlinuz" ] && [ "$(cat "$TAB_BOOT/gts3/omarchy-undo/initramfs")" = "new initramfs" ] || fail "startup files"
+	[ "$(hash_of "$TAB_DEV/efs")" = "$efs" ] || fail "efs was touched"
+}
+
 pass=0 bad=0
 for t in $(declare -F | awk '{print $3}' | grep '^t_'); do
 	[ -z "${1:-}" ] || [ "$t" = "t_$1" ] || continue

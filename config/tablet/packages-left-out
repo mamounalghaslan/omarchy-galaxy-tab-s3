@@ -1,0 +1,28 @@
+# From Omarchy's own package list, left out on the Tab S3. One name per line; * is allowed.
+# containers: this kernel is not built for them, and 3.8 GB of memory is not enough
+docker*
+podman
+crun
+ufw-docker
+dotnet-runtime
+mariadb-libs
+postgresql-libs
+qemu-user-static-binfmt
+# boot loader and boot animation: the tablet starts through lk2nd
+omarchy-boot-secure
+kernel-modules-hook
+plymouth
+kmscon
+# the on-screen keyboard has to be the only input method
+fcitx5*
+# not useful enough for their size here
+libreoffice-fresh
+google-chrome
+omarchy-local-ai
+omarchy-screensaver
+superwhisper-bin
+obsidian
+pinta
+tesseract*
+cups*
+system-config-printer

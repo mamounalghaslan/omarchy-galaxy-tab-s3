@@ -1,0 +1,51 @@
+#!/bin/bash
+# The power button and the idle timers of the Galaxy Tab S3 under Omarchy.
+#   gts3-power key          the power button: sleep, unless this press just woke the tablet or its screen
+#   gts3-power screen-off   nobody has touched it for a while
+#   gts3-power screen-on    somebody has
+#   gts3-power idle         nobody has for longer: sleep, on battery only. Keeps at it until somebody does, so
+#                           that a cable pulled later, or an accidental wake-up, cannot drain the battery
+set -u
+RESUMED=${GTS3_RESUMED:-/run/gts3-resumed}	# written by /usr/lib/systemd/system-sleep/gts3-resumed
+IDLE=${XDG_RUNTIME_DIR:-/run/user/$EUID}/gts3-idle
+LIT=${XDG_RUNTIME_DIR:-/run/user/$EUID}/gts3-screen
+ONLINE=${GTS3_ONLINE:-}
+
+now() { cut -d. -f1 "${GTS3_UPTIME:-/proc/uptime}"; }
+since() { local t; t=$(cut -d. -f1 "$1" 2> /dev/null); echo $(($(now) - ${t:--1000})); }
+stay_awake() { [ -e "$HOME/.local/state/omarchy/indicators/stay-awake" ]; }
+charging() {
+	local f
+	for f in ${ONLINE:-/sys/class/power_supply/*/online}; do [ "$(cat "$f" 2> /dev/null)" = 1 ] && return 0; done
+	return 1
+}
+dpms() { hyprctl dispatch "hl.dsp.dpms({ action = \"$1\" })" > /dev/null; }
+
+case "${1:-}" in
+key)
+	[ "$(cat "$LIT" 2> /dev/null)" != off ] || exit 0	# dark: Hyprland lights the screen for any key
+	[ "$(since "$RESUMED")" -gt 3 ] && [ "$(since "$LIT")" -gt 3 ] || exit 0
+	systemctl suspend ;;
+screen-off)
+	stay_awake && exit 0
+	echo off > "$LIT"; dpms off ;;
+screen-on)
+	rm -f "$IDLE"
+	[ "$(cat "$LIT" 2> /dev/null)" = off ] || exit 0
+	now > "$LIT"; dpms on ;;
+idle)
+	: > "$IDLE"
+	while [ -e "$IDLE" ]; do
+		if stay_awake || charging; then sleep 30; continue; fi
+		before=$(cat "$RESUMED" 2> /dev/null)
+		systemctl suspend
+		for _ in $(seq 30); do
+			[ -e "$IDLE" ] && [ "$(cat "$RESUMED" 2> /dev/null)" = "$before" ] || break
+			sleep 1
+		done
+		# awake again, not always by the power button: show it, and give somebody a minute
+		dpms on
+		for _ in $(seq 12); do [ -e "$IDLE" ] && sleep 5; done
+	done ;;
+*) sed -n '3,7s/^# *//p' "$0" >&2; exit 2 ;;
+esac

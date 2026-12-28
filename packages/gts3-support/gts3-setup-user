@@ -1,0 +1,41 @@
+#!/bin/bash
+# Sets Omarchy up for touch for the user who runs it. Safe to repeat; leaves the user's other settings alone.
+set -euo pipefail
+SHARE=${GTS3_SHARE:-/usr/share/gts3}
+C=$HOME/.config
+
+# the bar buttons, and no lock or screensaver on idle (gts3-idle.service does the screen and sleep)
+mkdir -p "$C/omarchy/plugins"
+cp -rT "$SHARE/plugin" "$C/omarchy/plugins/gts3.touch"
+j=$C/omarchy/shell.json
+jq '.idle.screensaver = 0 | .idle.lock = 0
+	| .plugins = ((.plugins // []) | if any(.id? == "gts3.touch") then . else . + [{id: "gts3.touch"}] end)
+	| if [.bar.layout[][]? | .id? == "gts3.touch"] | any then . else .bar.layout.right += [{id: "gts3.touch"}] end' "$j" > "$j.gts3"
+mv "$j.gts3" "$j"
+
+# Lock, Logout and Screensaver end at a screen where nothing can be typed without a keyboard
+m=$C/omarchy/extensions/omarchy-menu.jsonc
+if ! grep -q 'gts3:' "$m" 2> /dev/null; then
+	mkdir -p "${m%/*}"; [ -s "$m" ] || printf '{\n}\n' > "$m"
+	n=$(grep -n '^}' "$m" | tail -1 | cut -d: -f1)
+	# an entry before ours needs a comma after it
+	last=$(head -n $((n - 1)) "$m" | grep -nvE '^\s*(//|$)' | tail -1 | cut -d: -f1)
+	[ -z "$last" ] || sed -n "${last}p" "$m" | grep -qE '[{,]\s*$' || sed -i "${last}s/\$/,/" "$m"
+	{
+		head -n $((n - 1)) "$m"
+		echo '  // gts3: these need a keyboard at a point where the tablet has none'
+		echo '  "system.lock": {"when":"false"},'
+		echo '  "system.logout": {"when":"false"},'
+		echo '  "system.screensaver": {"when":"false"}'
+		tail -n +"$n" "$m"
+	} > "$m.gts3"
+	mv "$m.gts3" "$m"
+fi
+
+h=$C/hypr/hyprland.lua
+grep -q 'gts3/hyprland.lua' "$h" ||
+	sed -i '/^require("hypr.autostart")/a \\n-- Galaxy Tab S3: scale, touch, keys. Below this, your own settings win.\ndofile("/usr/share/gts3/hyprland.lua")' "$h"
+grep -q 'gts3/hyprland.lua' "$h" || { echo "gts3-setup-user: could not add the tablet's settings to $h" >&2; exit 1; }
+
+install -Dm755 /dev/stdin "$C/omarchy/hooks/pre-refresh-pacman.d/gts3" <<< '#!/bin/bash
+exec /usr/lib/gts3/gts3-wait-pacman-conf'

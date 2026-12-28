@@ -11,7 +11,7 @@ arch=(aarch64)
 url=https://github.com/mamounalghaslan/omarchy-galaxy-tab-s3
 license=(MIT)
 depends=(linux-gts3 bluez-utils iio-sensor-proxy linux-firmware-atheros linux-firmware-qcom
-	mkinitcpio device-mapper btrfs-progs openssh networkmanager pipewire wireplumber alsa-ucm-conf squeekboard libbsd)
+	mkinitcpio device-mapper btrfs-progs openssh swayidle jq dconf ufw networkmanager pipewire wireplumber alsa-ucm-conf squeekboard libbsd)
 makedepends=(ladspa)
 options=(!debug)
 backup=(etc/mkinitcpio.conf.d/zz-gts3.conf)
@@ -27,7 +27,8 @@ source=("${_files[@]/#/$_port/}"
 	53-speaker-mono.conf initcpio-hook initcpio-install zz-gts3.conf gts3-mkboot gts3-boot.hook
 	gts3-undo 00-gts3-undo.hook gts3-pacman-conf gts3-wait-pacman-conf gts3-pacman-conf.path
 	gts3-pacman-conf.service gts3-usb-net gts3-usb-net.service 80-gts3-usb.network 80-gts3-usb-unmanaged.conf
-	05-gts3-ssh.conf)
+	05-gts3-ssh.conf gts3-power gts3-rotate gts3-osk gts3-setup-user gts3-osk.service gts3-rotate.service
+	gts3-idle.service gts3-resumed 90-gts3.gschema.override gts3-firewall.service)
 sha256sums=(
 	9784e397b28ea8fa7870bd13331418886f3075f3f4b6bfb6a8bd2ad626c6e2d4
 	f4f0e7c6cae7be088a75440e49ac495dc127c7e94722fec309e0bf5abb633392
@@ -70,6 +71,16 @@ sha256sums=(
 	SKIP
 	SKIP
 	SKIP
+	SKIP
+	SKIP
+	SKIP
+	SKIP
+	SKIP
+	SKIP
+	SKIP
+	SKIP
+	SKIP
+	SKIP
 	SKIP)
 
 prepare() {
@@ -87,11 +98,16 @@ package() {
 	local sys="$pkgdir/usr/lib/systemd/system" w
 	install -Dm755 gts3-firmware gts3-bdaddr gts3-clock gts3-touch-resume -t "$pkgdir/usr/bin"
 	install -Dm755 gts3-battery-scale -t "$pkgdir/usr/lib/gts3"
+	local user="$pkgdir/usr/lib/systemd/user"
+	install -Dm644 gts3-{osk,rotate,idle}.service -t "$user"
+	install -d "$user/graphical-session.target.wants"
+	for w in osk rotate idle; do ln -s "../gts3-$w.service" "$user/graphical-session.target.wants/"; done
+	rm gts3-{osk,rotate,idle}.service
 	install -Dm644 ./*.service ./*.timer ./*.path -t "$sys"
 	for w in sysinit.target:gts3-firmware.service sysinit.target:gts3-clock.service paths.target:gts3-clock-sync.path \
 		basic.target:gts3-battery-scale.service timers.target:gts3-battery-scale-save.timer \
 		systemd-suspend.service:gts3-touch-resume.service \
-		paths.target:gts3-pacman-conf.path multi-user.target:gts3-usb-net.service; do
+		paths.target:gts3-pacman-conf.path multi-user.target:gts3-usb-net.service multi-user.target:gts3-firewall.service; do
 		install -d "$sys/${w%:*}.wants"; ln -s "../${w#*:}" "$sys/${w%:*}.wants/"
 	done
 	install -Dm644 ./*.rules -t "$pkgdir/usr/lib/udev/rules.d"
@@ -120,4 +136,11 @@ package() {
 	install -Dm644 80-gts3-usb.network -t "$pkgdir/usr/lib/systemd/network"
 	install -Dm644 80-gts3-usb-unmanaged.conf -t "$pkgdir/usr/lib/NetworkManager/conf.d"
 	install -Dm644 05-gts3-ssh.conf -t "$pkgdir/etc/ssh/sshd_config.d"
+	install -Dm755 gts3-power gts3-rotate gts3-osk gts3-setup-user -t "$pkgdir/usr/bin"
+	install -Dm755 gts3-resumed -t "$pkgdir/usr/lib/systemd/system-sleep"
+	install -Dm644 90-gts3.gschema.override -t "$pkgdir/usr/share/glib-2.0/schemas"
+	install -d "$pkgdir/usr/share/gts3" "$pkgdir/etc/systemd/user"
+	cp -r --no-preserve=ownership "$startdir/desktop/." "$pkgdir/usr/share/gts3/"
+	# nothing may lock: the lock screen has no on-screen keyboard
+	ln -s /dev/null "$pkgdir/etc/systemd/user/omarchy-sleep-lock.service"
 }

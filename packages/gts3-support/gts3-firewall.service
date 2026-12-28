@@ -1,0 +1,16 @@
+[Unit]
+Description=Firewall rules for the tablet, once
+ConditionPathExists=!/var/lib/gts3/firewall-rules
+Before=ufw.service
+After=local-fs.target
+
+[Service]
+Type=oneshot
+# USB rescue (address and SSH) and LocalSend, as in Omarchy; everything else that comes in is refused
+ExecStart=/usr/bin/ufw allow in on usb0 to any port 22 proto tcp
+ExecStart=/usr/bin/ufw allow in on usb0 to any port 67 proto udp
+ExecStart=/usr/bin/ufw allow 53317
+ExecStartPost=/usr/bin/install -D /dev/null /var/lib/gts3/firewall-rules
+
+[Install]
+WantedBy=multi-user.target

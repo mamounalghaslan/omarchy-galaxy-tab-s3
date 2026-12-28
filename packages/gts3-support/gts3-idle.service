@@ -1,0 +1,13 @@
+[Unit]
+Description=Screen off after 5 minutes, sleep after 10 on battery
+PartOf=graphical-session.target
+After=wayland-session-waitenv.service
+ConditionEnvironment=WAYLAND_DISPLAY
+
+[Service]
+ExecStart=/usr/bin/swayidle timeout 300 "gts3-power screen-off" resume "gts3-power screen-on" timeout 600 "gts3-power idle" resume "gts3-power screen-on"
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=graphical-session.target

@@ -1,0 +1,17 @@
+[Unit]
+Description=On-screen keyboard
+PartOf=graphical-session.target
+After=dbus.socket wayland-session-waitenv.service
+ConditionEnvironment=WAYLAND_DISPLAY
+StartLimitIntervalSec=0
+
+[Service]
+Type=dbus
+BusName=sm.puri.OSK0
+ExecStart=/usr/bin/squeekboard
+# without it nothing can be typed at all
+Restart=always
+RestartSec=1
+
+[Install]
+WantedBy=graphical-session.target

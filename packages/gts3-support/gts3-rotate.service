@@ -1,0 +1,15 @@
+[Unit]
+Description=Turn the screen the way the tablet is held
+PartOf=graphical-session.target
+After=wayland-session-waitenv.service
+ConditionEnvironment=WAYLAND_DISPLAY
+StartLimitIntervalSec=0
+
+[Service]
+Environment=OMARCHY_PATH=/usr/share/omarchy
+ExecStart=/usr/bin/gts3-rotate
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=graphical-session.target

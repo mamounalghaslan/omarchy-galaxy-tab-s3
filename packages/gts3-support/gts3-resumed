@@ -1,0 +1,4 @@
+#!/bin/sh
+# for gts3-power: when the tablet last woke up
+[ "$1" = post ] && cut -d' ' -f1 /proc/uptime > /run/gts3-resumed
+exit 0
