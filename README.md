@@ -1,16 +1,16 @@
 # Omarchy on a Samsung Galaxy Tab S3
 
-An attempt to wipe a 2017 Android tablet, give it a current Linux kernel, and run
+The experiment is finished. It was an attempt to wipe a 2017 Android tablet, give it a current Linux kernel, and run
 [Omarchy](https://omarchy.org) on it. This page is the journal: what was done, what happened and
 what we learned, in order, mistakes included.
 
 > **Status: Omarchy is installed and works by touch, but the tablet hangs when it works hard for a few minutes.** It is
 > a problem in the kernel or the hardware, not in Omarchy, and it isn't solved. Don't erase a tablet you depend on.
 
-- **[guide.md](guide.md)**: the steps to follow. Each is marked as worked or only planned.
+- **[guide.md](guide.md)**: the steps we took, each marked as worked or not tried.
 - **[Hyprland test results](docs/results/07-gate.md)**: what worked and what the real install still needs.
 - **[First real start](docs/results/08-trial.md)**: the complete system, checked on the tablet.
-- **[scripts/](scripts)**: backup and restore for the SM-T825. The backup has run on a real SM-T825; the restore has only run in tests.
+- **[scripts/](scripts)**: backup, restore, build and install for the SM-T825. All but the restore have run on a real one; that has only run in tests.
 
 **The tablet:** SM-T825 (LTE), codename `gts3llte`, 4 GB RAM, 32 GB storage, with a plain magnetic cover
 (no keyboard).
@@ -281,3 +281,19 @@ speed didn't help us, so that is not proven to be it.
 - The tablet now starts Omarchy by itself, in 22 seconds, with no failed services.
 
 **Not tested yet on the installed system:** an update, going back after a bad one, and a night on battery.
+
+## 2026-12-28: The end of the experiment
+
+**Did it work?** Yes, with one serious fault. A 2017 Android tablet now starts a current Linux kernel and Omarchy by
+itself, and is used entirely by touch. But it hangs after minutes of heavy work, so we can't call it reliable.
+
+**Left open,** for whoever goes on from here:
+- **The freeze.** One test is still untried: a fixed, moderate speed and no deep idle states, both at once. If the tablet
+  survives that, settings can fix it. If not, it needs a change in the kernel.
+- A full update, and going back after a bad one.
+- A night on battery with Omarchy.
+- The other pair of speakers, sleep when the cover closes, and a lock screen that works by touch.
+- An independent review of the code. Our tests imitate the tablet, and it has already shown twice where they fell short.
+
+Thanks to the people behind the [kernel port](https://github.com/wh1ter0z3/gts3lwifi-mainline). None of this would
+have started without it.
