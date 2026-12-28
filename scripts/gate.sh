@@ -65,7 +65,8 @@ User=gate
 PAMName=login
 Environment=LIBSEAT_BACKEND=seatd
 WorkingDirectory=/home/gate
-ExecStart=/usr/bin/uwsm start -g -1 -e -D Hyprland hyprland.desktop
+# uwsm normally learns the seat from the console, which a container does not have
+ExecStart=/usr/bin/env XDG_SEAT=seat0 /usr/bin/uwsm start -g -1 -e -D Hyprland hyprland.desktop
 # the log lives in memory: keep a copy
 ExecStop=-/bin/sh -c 'cp /run/user/*/hypr/*/hyprland.log /home/gate/'
 EOF

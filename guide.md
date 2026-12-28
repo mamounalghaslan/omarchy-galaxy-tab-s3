@@ -42,7 +42,22 @@ _Written at the end, with a table of what works and what doesn't._
 3. **[planned] Prove you can get back** to your old system.
 4. **[planned] Install the lk2nd boot menu and Nura.** Erases the tablet.
 5. **[planned] Check the hardware,** the battery under load, and sleep.
-6. **[planned] Test Hyprland** and an on-screen keyboard on the tablet's screen.
+6. **[worked] Test Hyprland** and an on-screen keyboard on the tablet's screen, without erasing Nura.
+   On the PC:
+
+       bash scripts/build-rootfs.sh omarchy.tar.zst
+
+   Unpack that as root into a folder on the tablet, for example `/var/lib/omarchy-gate`, and copy
+   `scripts/gate.sh` over. Connect to the tablet over SSH, then run as root:
+
+       sh gate.sh start /var/lib/omarchy-gate 20
+
+   Plasma closes and comes back after 20 minutes, or after `sh gate.sh stop`. Turn off the idle
+   lock during the test, or it may ask for a password you can't type:
+
+       sh gate.sh run 'omarchy-toggle-idle stay-awake'
+       sh gate.sh run 'gsettings set org.gnome.desktop.a11y.applications screen-keyboard-enabled true'
+       sh gate.sh run 'systemd-run --user --collect squeekboard'
 7. **[planned] Replace Nura with Omarchy.**
 8. **[planned] Make it a tablet:** on-screen keyboard, rotation, scaling.
 

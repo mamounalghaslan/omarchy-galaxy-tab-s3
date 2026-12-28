@@ -4,10 +4,11 @@ An attempt to wipe a 2017 Android tablet, give it a current Linux kernel, and ru
 [Omarchy](https://omarchy.org) on it. This page is the journal: what was done, what happened and
 what we learned, in order, mistakes included.
 
-> **Status: Linux 7.3.1 runs on the tablet, Omarchy doesn't yet.** The old system is gone and Nura, a
-> ready-made Linux, is installed as a test bed. Don't erase a tablet based on this page yet.
+> **Status: Omarchy runs on the tablet as a test, but isn't installed yet.** It was started from a folder on
+> top of Nura, a ready-made Linux with kernel 7.3.1. Don't erase a tablet based on this page yet.
 
 - **[guide.md](guide.md)**: the steps to follow. Each is marked as worked or only planned.
+- **[Hyprland test results](docs/results/07-gate.md)**: what worked and what the real install still needs.
 - **[scripts/](scripts)**: backup and restore for the SM-T825. The backup has run on a real SM-T825; the restore has only run in tests.
 
 **The tablet:** SM-T825 (LTE), codename `gts3llte`, 4 GB RAM, 32 GB storage, with a plain magnetic cover
@@ -168,3 +169,32 @@ that the cover is a plain magnetic one.
 - Closing the cover does nothing yet. The port lists that sensor as not supported.
 
 **Learned.** Look at the actual accessory before designing around it.
+
+## 2026-12-28: Omarchy on the tablet's screen
+
+**Did.** Closed Plasma and started Omarchy's real desktop from its folder, for 14 minutes. Nothing was erased.
+[Full results](docs/results/07-gate.md).
+
+| Typing by touch | The browser |
+|---|---|
+| ![Omarchy with an on-screen keyboard](photos/03-omarchy-test-touch-keyboard.png) | ![Omarchy's website in Omarchy](photos/04-omarchy-test-browser.png) |
+
+**Happened**
+- **It works.** The 2017 graphics chip draws the full desktop, with no errors. Typing, the menu, switching
+  desktops and video all work by touch, and feel smooth.
+- **Apps can't be closed by touch.** Omarchy expects a keyboard shortcut for that. It's the first
+  thing to build.
+- The first start gave a black screen. The program that starts Omarchy's session looked for a
+  console, which a test inside a container doesn't have. One setting fixed it.
+- The on-screen keyboard didn't start either: it needs a library its package doesn't mention.
+- Without a keyboard, any password prompt is a trap. We met two: Omarchy's idle lock, and
+  Chromium's key storage on first start.
+- We promised Plasma would be back "at 21:12". Then Wi-Fi connected, the tablet's clock corrected
+  itself by several hours, and that time meant nothing. **Lesson:** say "in 10 minutes".
+
+**Half the speakers.** In Plasma, sound comes from one side only. The port switches off the top two of the
+four speakers on the LTE model: on some units their pins may belong to a protected part of the processor,
+and touching those restarts the tablet. From the port's code, the top pair plays the left channel, so that half of
+stereo sound is probably lost. Still to be confirmed by ear.
+
+**Decision: go.** Omarchy will replace Nura.
